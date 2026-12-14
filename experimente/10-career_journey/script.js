@@ -1,312 +1,1109 @@
-const DAY = 86400000;
-const today = Date.UTC(2026, 11, 2);
-const weekStart = today - 2 * DAY;
-const heatStart = weekStart - 25 * 7 * DAY;
-const fullDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
-const shortDate = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" });
-const monthName = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
-const byId = (id) => document.getElementById(id);
-const pad = (value) => String(value).padStart(2, "0");
+/* ==========================================================================
+   Career Journey – Ruhiger, motivierender Bewerbungstracker
+   Persistenz über localStorage, Fokus auf Einsatz, Chancen & Fortschritt
+   ========================================================================== */
 
-// Fixed sample records keep the design review reproducible.
-const employers = ["Fjord Systems", "Studio North", "Form & Field", "Kiteworks", "Meridian", "Orchid Labs", "Basis", "Type Foundry", "Aperture", "Vela"];
-const submittedOffsets = [173, 168, 162, 159, 151, 145, 137, 132, 124, 120, 115, 108, 104, 98, 91, 87, 86, 82, 77, 74, 73, 70, 65, 60, 59, 58, 52, 48, 47, 42, 38, 37, 36, 31, 28, 27, 21, 20, 17, 15, 13, 12, 8, 5, 2, 1, 0, 0];
-const applications = submittedOffsets.map((offset, index) => ({
-  submitted: today - offset * DAY,
-  company: employers[index % employers.length],
-  status: index === 34 || index === 38 ? "interview scheduled" : index < 35 ? "rejected" : index === 35 ? "withdrawn" : "awaiting response",
-}));
-const opportunities = [
-  { company: "Orchid Labs", role: "Senior Product Designer", status: "saved" },
-  { company: "Fieldwork", role: "Product Designer", status: "saved" },
-  { company: "Notion", role: "Design Systems Designer", status: "saved" },
-  { company: "Linear", role: "Senior Product Designer", status: "saved" },
-  { company: "Pitch", role: "Product Designer", status: "saved" },
-  { company: "Framer", role: "Staff Product Designer", status: "saved" },
-  { company: "Morrow", role: "Product Designer", status: "saved" },
-  { company: "Patchwork", role: "Product Designer", status: "closed" },
-];
-const interviews = [
-  { company: "Meridian", date: today - 24 * DAY, round: 1 },
-  { company: "Meridian", date: today - 7 * DAY, round: 2 },
-  { company: "Aperture", date: today + DAY, round: 1 },
-  { company: "Meridian", date: today + 6 * DAY, round: 2 },
-];
-const weeklyCount = applications.filter(({ submitted }) => submitted >= weekStart).length;
-const activeOpportunities = opportunities.filter(({ status }) => status === "saved");
-const upcomingInterviews = interviews.filter(({ date }) => date >= today);
-const tasks = [
-  { title: "Prepare for portfolio interview", note: upcomingInterviews[0].company + " · Portfolio review", date: today, detail: "Select two case studies and outline your role, decisions and results." },
-  { title: "Follow up on application", note: "Kiteworks · Product Designer", date: today + 2 * DAY, detail: "Check in with the hiring team about the application submitted last week." },
-  { title: "Review saved opportunity", note: activeOpportunities[0].company + " · " + activeOpportunities[0].role, date: today + 3 * DAY, detail: "Review the role requirements and choose a relevant case study before applying." },
-];
-const milestones = [
-  { title: "First second-round interview", kind: "Outcome", date: interviews[1].date },
-  { title: "First interview completed", kind: "Effort", date: interviews[0].date },
-  { title: "10 applications submitted", kind: "Effort", date: applications[9].submitted },
-].sort((a, b) => b.date - a.date);
-const activities = new Map();
-function recordActivity(date, description) {
-  const entries = activities.get(date) ?? [];
-  entries.push(description);
-  activities.set(date, entries);
-}
-applications.forEach(({ submitted, company }) => recordActivity(submitted, "Applied to " + company));
-interviews.forEach(({ company, date }) => {
-  if (date <= today) recordActivity(date, "Interviewed with " + company);
-  if (date - DAY <= today) recordActivity(date - DAY, "Prepared for " + company + " interview");
-});
-const otherActivities = [
-  "Researched a company", "Updated portfolio", "Sent a follow-up",
-  "Reviewed application documents", "Connected with a peer",
-];
-let seed = 43;
-for (let date = heatStart; date <= today; date += DAY) {
-  seed = (seed * 16807) % 2147483647;
-  const isWeekend = [0, 6].includes(new Date(date).getUTCDay());
-  if (seed % 100 < (isWeekend ? 14 : 49)) {
-    recordActivity(date, otherActivities[(seed >>> 7) % otherActivities.length]);
-    if (seed % 7 === 0) recordActivity(date, "Researched an open role");
-  }
-}
+(() => {
+  'use strict';
 
-function renderMetrics() {
-  const metrics = [
-    ["Total applications sent", applications.length, "Since " + shortDate.format(applications[0].submitted)],
-    ["Applications this week", weeklyCount, "Since Monday"],
-    ["Active opportunities", activeOpportunities.length, "Saved for review"],
-    ["Upcoming interviews", upcomingInterviews.length, "Next on " + shortDate.format(upcomingInterviews[0].date)],
+  /* ========================================================================
+     1. KONSTANTEN, STATUS-DEFINITIONEN & DATUMS-HELFER
+     ======================================================================== */
+
+  const STORAGE_KEYS = {
+    applications: 'careerJourney.applications',
+    activities: 'careerJourney.activities',
+    weeklyTarget: 'careerJourney.weeklyTarget'
+  };
+
+  const STATUS_OPTIONS = [
+    'Gespeichert',
+    'Beworben',
+    'Einladung',
+    '1. Runde',
+    '2. Runde',
+    'Zugesagt',
+    'Abgelehnt',
+    'Zurückgezogen'
   ];
-  byId("metrics").innerHTML = metrics.map(([label, value, note]) =>
-    '<div class="metric"><div class="metric-label">' + label + '</div><div class="metric-value">' + pad(value) +
-    '</div><div class="metric-note">' + note + '</div></div>'
-  ).join("");
-}
 
-function renderLists() {
-  byId("task-count").textContent = pad(tasks.length) + " UPCOMING";
-  byId("actions").innerHTML = tasks.map(({ title, note, date, detail }) =>
-    '<details class="task"><summary class="list-row' + (date === today ? " due" : "") +
-    '"><span class="list-row-title">' + title + '<span class="list-row-note">' + note +
-    '</span></span><time datetime="' + new Date(date).toISOString().slice(0, 10) + '">' +
-    (date === today ? "Today" : shortDate.format(date)) + '</time></summary><p>' + detail + '</p></details>'
-  ).join("");
-  byId("milestones").innerHTML = milestones.map(({ title, kind, date }) =>
-    '<li class="list-row milestone"><svg aria-hidden="true"><use href="#i-diamond"/></svg><span class="list-row-title">' +
-    title + '<span class="list-row-note">' + kind + '</span></span><time datetime="' +
-    new Date(date).toISOString().slice(0, 10) + '">' + shortDate.format(date) + '</time></li>'
-  ).join("");
-}
+  const CLOSED_STATUSES = new Set(['Abgelehnt', 'Zurückgezogen']);
+  const INTERVIEW_STATUSES = new Set(['Einladung', '1. Runde', '2. Runde']);
+  const HIGHLIGHT_STATUSES = new Set(['Einladung', '1. Runde', '2. Runde', 'Zugesagt']);
 
-let target = 5;
-function renderGoal() {
-  const filled = Math.min(weeklyCount, target);
-  byId("goal-display").innerHTML =
-    '<div class="goal-content"><div class="goal-value"><strong>' + pad(weeklyCount) + '</strong> / ' + pad(target) +
-    '<small>APPLICATIONS</small></div><div class="goal-track" role="progressbar" aria-label="Weekly objective" aria-valuenow="' +
-    filled + '" aria-valuemin="0" aria-valuemax="' + target + '">' +
-    '<i class="filled"></i>'.repeat(filled) + '<i></i>'.repeat(target - filled) +
-    '</div><p class="goal-note">' + (filled === target ? "Weekly target reached" : filled + " of " + target + " toward your weekly target") + '</p></div>';
-}
-const dialog = byId("goal-dialog");
-const targetField = byId("weekly-target");
-byId("edit-goal").addEventListener("click", () => {
-  dialog.returnValue = "";
-  targetField.value = target;
-  dialog.showModal();
-  targetField.select();
-});
-dialog.addEventListener("close", () => {
-  if (dialog.returnValue === "save") {
-    target = targetField.valueAsNumber;
-    renderGoal();
+  const DAY_MS = 86400000;
+
+  const fmtTopbarDate = new Intl.DateTimeFormat('de-DE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+  const fmtFullDate = new Intl.DateTimeFormat('de-DE', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric'
+  });
+  const fmtShortDate = new Intl.DateTimeFormat('de-DE', {
+    day: '2-digit',
+    month: 'short'
+  });
+  const fmtShortDateYear = new Intl.DateTimeFormat('de-DE', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+  const fmtMonth = new Intl.DateTimeFormat('de-DE', { month: 'short' });
+
+  const byId = (id) => document.getElementById(id);
+  const pad = (value) => String(value).padStart(2, '0');
+
+  /** Lokales Datum ohne Uhrzeit. */
+  function startOfLocalDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
   }
-});
 
-const tooltip = document.createElement("div");
-tooltip.className = "tooltip";
-tooltip.setAttribute("role", "tooltip");
-tooltip.hidden = true;
-document.body.append(tooltip);
+  /** Wandelt Date in YYYY-MM-DD (lokal) um. */
+  function toDateKey(date) {
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
 
-function showTooltip(content, x, y) {
-  tooltip.textContent = content;
-  tooltip.hidden = false;
-  const { width, height } = tooltip.getBoundingClientRect();
-  tooltip.style.left = Math.max(8, Math.min(x + 10, innerWidth - width - 8)) + "px";
-  tooltip.style.top = Math.max(8, y - height - 10) + "px";
-}
-function hideTooltip() {
-  tooltip.hidden = true;
-}
-window.addEventListener("scroll", hideTooltip, { passive: true, capture: true });
+  /** Wandelt YYYY-MM-DD sicher in ein lokales Date-Objekt um. */
+  function parseDateKey(key) {
+    if (!key || typeof key !== 'string') return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key.trim());
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
 
-function renderHeatmap() {
-  const heatmap = byId("heatmap");
-  const months = document.createElement("div");
-  months.className = "heat-months";
-  const weekdays = document.createElement("div");
-  weekdays.className = "heat-days";
-  weekdays.innerHTML = '<span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span>';
-  weekdays.setAttribute("aria-hidden", "true");
-  const cells = document.createElement("div");
-  cells.className = "heat-cells";
-  let previousMonth = "";
-  let total = 0;
-  const buttons = [];
+  function addDays(date, days) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  }
 
-  for (let week = 0; week < 26; week++) {
-    const monday = heatStart + week * 7 * DAY;
-    const month = monthName.format(Math.min(today, monday + 3 * DAY));
-    if (month !== previousMonth) {
-      const label = document.createElement("span");
-      label.textContent = month;
-      label.style.gridColumn = (week + 1) + " / span " + Math.min(2, 26 - week);
-      months.append(label);
-      previousMonth = month;
+  const todayDate = startOfLocalDay(new Date());
+  const todayKey = toDateKey(todayDate);
+  const daysSinceMonday = (todayDate.getDay() + 6) % 7;
+  const weekStartDate = addDays(todayDate, -daysSinceMonday);
+  const weekEndDate = addDays(weekStartDate, 6);
+  const weekStartKey = toDateKey(weekStartDate);
+  const weekEndKey = toDateKey(weekEndDate);
+  const heatStartDate = addDays(weekStartDate, -25 * 7);
+
+  /* ========================================================================
+     2. PERSISTENZ & ANWENDUNGSZUSTAND
+     ======================================================================== */
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      return parsed ?? fallback;
+    } catch {
+      return fallback;
     }
-    for (let day = 0; day < 7; day++) {
-      const date = monday + day * DAY;
-      const cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "heat-cell";
-      cell.disabled = date > today;
-      cell.tabIndex = -1;
-      cells.append(cell);
-      if (cell.disabled) continue;
+  }
 
-      const entries = activities.get(date) ?? [];
-      total += entries.length;
-      cell.dataset.level = Math.min(entries.length, 4);
-      const description = fullDate.format(date) + " · " + entries.length + (entries.length === 1 ? " activity" : " activities");
-      const content = [description, ...entries].join("\n");
-      cell.setAttribute("aria-label", [description, ...entries].join(". "));
-      function inspect() {
-        const bounds = cell.getBoundingClientRect();
-        showTooltip(content, bounds.left + bounds.width / 2, bounds.top);
+  function isStorageAvailable() {
+    try {
+      const probe = '__careerJourneyProbe__';
+      localStorage.setItem(probe, '1');
+      localStorage.removeItem(probe);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  const storageAvailable = isStorageAvailable();
+
+  function updateStorageStatus(customMessage = null) {
+    const el = byId('storage-status-text');
+    if (!el) return;
+    if (!storageAvailable) {
+      el.textContent = 'Hinweis: Browserspeicher blockiert – bitte Daten per JSON-Backup sichern.';
+      return;
+    }
+    if (customMessage) {
+      el.textContent = customMessage;
+      return;
+    }
+    const count = state.applications.length;
+    const countLabel = count === 1 ? '1 Bewerbung' : `${count} Bewerbungen`;
+    el.textContent = `Lokal im Browser gespeichert · ${countLabel} (bleibt nach Neustart erhalten)`;
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      const nowTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+      updateStorageStatus(`Lokal gespeichert · Zuletzt aktualisiert um ${nowTime} Uhr`);
+    } catch {
+      updateStorageStatus('Hinweis: Speichern fehlgeschlagen – bitte Backup exportieren.');
+    }
+  }
+
+  function createId() {
+    if (window.crypto && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+    return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
+  function loadWeeklyTarget() {
+    const raw = Number(localStorage.getItem(STORAGE_KEYS.weeklyTarget));
+    return Number.isInteger(raw) && raw >= 1 && raw <= 50 ? raw : 5;
+  }
+
+  const state = {
+    applications: loadJson(STORAGE_KEYS.applications, []),
+    manualActivities: loadJson(STORAGE_KEYS.activities, []),
+    weeklyTarget: loadWeeklyTarget(),
+    activeView: 'active', // 'active' | 'interviews' | 'closed' | 'all'
+    searchTerm: '',
+    statusFilter: 'all'
+  };
+
+  function persistApplications() {
+    saveJson(STORAGE_KEYS.applications, state.applications);
+  }
+
+  function persistActivities() {
+    saveJson(STORAGE_KEYS.activities, state.manualActivities);
+  }
+
+  function persistWeeklyTarget() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.weeklyTarget, String(state.weeklyTarget));
+      const nowTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+      updateStorageStatus(`Lokal gespeichert · Zuletzt aktualisiert um ${nowTime} Uhr`);
+    } catch {
+      updateStorageStatus('Hinweis: Speichern fehlgeschlagen – bitte Backup exportieren.');
+    }
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+
+  function safeExternalUrl(rawUrl) {
+    if (!rawUrl) return null;
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.href;
       }
-      cell.addEventListener("focus", inspect);
-      cell.addEventListener("blur", hideTooltip);
-      cell.addEventListener("pointerenter", inspect);
-      cell.addEventListener("pointerleave", hideTooltip);
-      cell.addEventListener("click", inspect);
-      buttons.push(cell);
+      return null;
+    } catch {
+      return null;
     }
   }
-  let tabStop = buttons.at(-1);
-  tabStop.tabIndex = 0;
-  cells.addEventListener("focusin", (event) => {
-    tabStop.tabIndex = -1;
-    tabStop = event.target;
-    tabStop.tabIndex = 0;
-  });
-  cells.addEventListener("keydown", (event) => {
-    const delta = { ArrowRight: 7, ArrowLeft: -7, ArrowUp: -1, ArrowDown: 1 }[event.key];
-    if (delta === undefined) return;
+
+  /* ========================================================================
+     3. BERECHNUNGEN FÜR KENNZAHLEN & AKTIVITÄTEN
+     ======================================================================== */
+
+  function isSentApplication(app) {
+    return app.status !== 'Gespeichert';
+  }
+
+  function isActiveOpportunity(app) {
+    return !CLOSED_STATUSES.has(app.status);
+  }
+
+  function isUpcomingInterview(app) {
+    if (CLOSED_STATUSES.has(app.status)) return false;
+    if (INTERVIEW_STATUSES.has(app.status)) return true;
+    return Boolean(app.interviewDate && app.interviewDate >= todayKey);
+  }
+
+  function getWeeklySentCount() {
+    return state.applications.filter(
+      (app) => isSentApplication(app) && app.appliedDate >= weekStartKey && app.appliedDate <= weekEndKey
+    ).length;
+  }
+
+  /**
+   * Baut die Map (YYYY-MM-DD -> Liste von Beschreibungen) für die Heatmap
+   * ausschließlich aus echten Bewerbungen, Gesprächen und manuell erfassten Aktivitäten.
+   */
+  function buildActivityMap() {
+    const map = new Map();
+    const record = (dateKey, label) => {
+      if (!dateKey) return;
+      const list = map.get(dateKey) ?? [];
+      list.push(label);
+      map.set(dateKey, list);
+    };
+
+    for (const app of state.applications) {
+      if (app.status === 'Gespeichert') {
+        record(app.appliedDate, `Stelle gemerkt: ${app.company}`);
+      } else {
+        record(app.appliedDate, `Beworben bei ${app.company} (${app.role})`);
+      }
+      if (app.interviewDate && app.interviewDate <= todayKey) {
+        record(app.interviewDate, `Gespräch mit ${app.company}`);
+      }
+    }
+
+    for (const act of state.manualActivities) {
+      record(act.date, act.text);
+    }
+
+    return map;
+  }
+
+  /* ========================================================================
+     4. RENDERING: KOPFZEILE, KENNZAHLEN, WOCHENZIEL, HEATMAP, LISTE
+     ======================================================================== */
+
+  function renderHeaderDates() {
+    const timeEl = byId('today-date');
+    timeEl.setAttribute('datetime', todayKey);
+    timeEl.querySelector('span').textContent = fmtTopbarDate.format(todayDate).toUpperCase();
+
+    byId('week-range').textContent = `${fmtShortDate.format(weekStartDate)} – ${fmtShortDate.format(weekEndDate)}`;
+  }
+
+  function renderMetrics() {
+    const sentApps = state.applications.filter(isSentApplication);
+    const weeklyCount = getWeeklySentCount();
+    const activeApps = state.applications.filter(isActiveOpportunity);
+    const interviewApps = state.applications.filter(isUpcomingInterview);
+
+    // Ältestes Bewerbungsdatum für motivierenden Kontext
+    let earliestNote = 'Bereit für den ersten Schritt';
+    if (sentApps.length > 0) {
+      const sortedDates = sentApps
+        .map((a) => a.appliedDate)
+        .filter(Boolean)
+        .sort();
+      const firstDate = parseDateKey(sortedDates[0]);
+      if (firstDate) {
+        earliestNote = `Seit ${fmtShortDateYear.format(firstDate)}`;
+      }
+    }
+
+    // Nächster konkreter Gesprächstermin (falls eingetragen)
+    const futureInterviewDates = interviewApps
+      .map((a) => a.interviewDate)
+      .filter((d) => d && d >= todayKey)
+      .sort();
+
+    let interviewNote = 'Aktuell keine Termine';
+    if (futureInterviewDates.length > 0) {
+      const nextDate = parseDateKey(futureInterviewDates[0]);
+      interviewNote = nextDate ? `Nächstes am ${fmtShortDate.format(nextDate)}` : 'Termine geplant';
+    } else if (interviewApps.length > 0) {
+      interviewNote = 'In aktiver Gesprächsphase';
+    }
+
+    const savedOnlyCount = activeApps.filter((a) => a.status === 'Gespeichert').length;
+    const activeNote =
+      savedOnlyCount > 0
+        ? `Davon ${savedOnlyCount} gemerkt`
+        : activeApps.length > 0
+          ? 'Laufende Prozesse'
+          : 'Noch keine offenen Stellen';
+
+    const metrics = [
+      ['Gesamt gesendet', sentApps.length, earliestNote],
+      ['Diese Woche', weeklyCount, 'Seit Montag'],
+      ['Aktive Chancen', activeApps.length, activeNote],
+      ['Anstehende Gespräche', interviewApps.length, interviewNote]
+    ];
+
+    byId('metrics').innerHTML = metrics
+      .map(
+        ([label, value, note]) =>
+          `<div class="metric">
+            <div class="metric-label">${escapeHtml(label)}</div>
+            <div class="metric-value">${pad(value)}</div>
+            <div class="metric-note">${escapeHtml(note)}</div>
+          </div>`
+      )
+      .join('');
+  }
+
+  function renderGoal() {
+    const weeklyCount = getWeeklySentCount();
+    const target = state.weeklyTarget;
+    const filled = Math.min(weeklyCount, target);
+
+    let noteText = 'Starte entspannt in die Woche – jeder Schritt zählt.';
+    if (weeklyCount >= target) {
+      noteText = 'Wochenziel erreicht – starker Einsatz!';
+    } else if (weeklyCount > 0) {
+      noteText = `${weeklyCount} von ${target} für dein Wochenziel geschafft.`;
+    }
+
+    const segments = Math.min(target, 20);
+    const filledSegments = target <= 20 ? filled : Math.round((filled / target) * segments);
+
+    byId('goal-display').innerHTML = `
+      <div class="goal-content">
+        <div class="goal-value">
+          <strong>${pad(weeklyCount)}</strong> / ${pad(target)}
+          <small>BEWERBUNGEN</small>
+        </div>
+        <div
+          class="goal-track"
+          role="progressbar"
+          aria-label="Wochenziel"
+          aria-valuenow="${filled}"
+          aria-valuemin="0"
+          aria-valuemax="${target}"
+        >
+          ${'<i class="filled"></i>'.repeat(filledSegments)}${'<i></i>'.repeat(Math.max(0, segments - filledSegments))}
+        </div>
+        <p class="goal-note">${escapeHtml(noteText)}</p>
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+     5. TOOLTIP & AKTIVITÄTS-HEATMAP (26 WOCHEN)
+     ======================================================================== */
+
+  const tooltip = document.createElement('div');
+  tooltip.className = 'tooltip';
+  tooltip.setAttribute('role', 'tooltip');
+  tooltip.hidden = true;
+  document.body.append(tooltip);
+
+  function showTooltip(content, x, y) {
+    tooltip.textContent = content;
+    tooltip.hidden = false;
+    const { width, height } = tooltip.getBoundingClientRect();
+    tooltip.style.left = `${Math.max(8, Math.min(x + 10, window.innerWidth - width - 8))}px`;
+    tooltip.style.top = `${Math.max(8, y - height - 10)}px`;
+  }
+
+  function hideTooltip() {
+    tooltip.hidden = true;
+  }
+
+  window.addEventListener('scroll', hideTooltip, { passive: true, capture: true });
+
+  function renderHeatmap() {
+    const heatmap = byId('heatmap');
+    heatmap.innerHTML = '';
+    hideTooltip();
+
+    const activityMap = buildActivityMap();
+    const months = document.createElement('div');
+    months.className = 'heat-months';
+
+    const weekdays = document.createElement('div');
+    weekdays.className = 'heat-days';
+    weekdays.innerHTML = '<span>Mo</span><span></span><span>Mi</span><span></span><span>Fr</span><span></span><span></span>';
+    weekdays.setAttribute('aria-hidden', 'true');
+
+    const cells = document.createElement('div');
+    cells.className = 'heat-cells';
+
+    let previousMonth = '';
+    let total = 0;
+    const buttons = [];
+
+    for (let week = 0; week < 26; week++) {
+      const monday = addDays(heatStartDate, week * 7);
+      const midWeek = addDays(monday, 3);
+      const labelDate = midWeek > todayDate ? todayDate : midWeek;
+      const monthLabel = fmtMonth.format(labelDate).replace('.', '');
+
+      if (monthLabel !== previousMonth) {
+        previousMonth = monthLabel;
+        // Wenn Woche 0 nur ein 1-Wochen-Rest des Vormonats ist, Label auslassen, damit keine 2. Zeile entsteht
+        const nextMidWeek = addDays(monday, 10);
+        const nextMonthLabel = fmtMonth.format(nextMidWeek > todayDate ? todayDate : nextMidWeek).replace('.', '');
+        const isCrampedFirstWeek = week === 0 && nextMonthLabel !== monthLabel;
+        if (!isCrampedFirstWeek) {
+          const span = document.createElement('span');
+          span.textContent = monthLabel;
+          span.style.gridColumn = `${week + 1} / span ${Math.min(2, 26 - week)}`;
+          span.style.gridRow = '1';
+          months.append(span);
+        }
+      }
+
+      for (let day = 0; day < 7; day++) {
+        const cellDate = addDays(monday, day);
+        const cellKey = toDateKey(cellDate);
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'heat-cell';
+        cell.disabled = cellDate > todayDate;
+        cell.tabIndex = -1;
+        cells.append(cell);
+
+        if (cell.disabled) continue;
+
+        const entries = activityMap.get(cellKey) ?? [];
+        total += entries.length;
+        cell.dataset.level = String(Math.min(entries.length, 4));
+
+        const countWord = entries.length === 1 ? 'Aktivität' : 'Aktivitäten';
+        const heading = `${fmtFullDate.format(cellDate)} · ${entries.length} ${countWord}`;
+        const content = entries.length > 0 ? [heading, ...entries.map((e) => `• ${e}`)].join('\n') : heading;
+        cell.setAttribute('aria-label', [heading, ...entries].join('. '));
+
+        const inspect = () => {
+          const bounds = cell.getBoundingClientRect();
+          showTooltip(content, bounds.left + bounds.width / 2, bounds.top);
+        };
+
+        cell.addEventListener('focus', inspect);
+        cell.addEventListener('blur', hideTooltip);
+        cell.addEventListener('pointerenter', inspect);
+        cell.addEventListener('pointerleave', hideTooltip);
+        cell.addEventListener('click', inspect);
+        buttons.push(cell);
+      }
+    }
+
+    if (buttons.length > 0) {
+      let tabStop = buttons[buttons.length - 1];
+      tabStop.tabIndex = 0;
+      cells.addEventListener('focusin', (event) => {
+        if (!event.target.matches('.heat-cell')) return;
+        tabStop.tabIndex = -1;
+        tabStop = event.target;
+        tabStop.tabIndex = 0;
+      });
+      cells.addEventListener('keydown', (event) => {
+        const delta = { ArrowRight: 7, ArrowLeft: -7, ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (delta === undefined) return;
+        event.preventDefault();
+        const index = buttons.indexOf(event.target) + delta;
+        buttons[Math.max(0, Math.min(index, buttons.length - 1))].focus();
+      });
+    }
+
+    heatmap.append(months, weekdays, cells);
+    byId('activity-total').textContent =
+      total === 1 ? '1 Aktivität in den letzten 26 Wochen' : `${total} Aktivitäten in den letzten 26 Wochen`;
+  }
+
+  /* ========================================================================
+     6. BEWERBUNGSLISTE, FILTER & INLINE-AKTIONEN
+     ======================================================================== */
+
+  function getStatusTone(status) {
+    if (HIGHLIGHT_STATUSES.has(status)) return 'highlight';
+    if (CLOSED_STATUSES.has(status)) return 'closed';
+    return 'neutral';
+  }
+
+  function getFilteredApplications() {
+    const query = state.searchTerm.trim().toLowerCase();
+
+    return [...state.applications]
+      .sort((a, b) => {
+        // Neueste Bewerbungsdaten zuerst, danach letzte Aktualisierung
+        if (a.appliedDate !== b.appliedDate) {
+          return (b.appliedDate || '').localeCompare(a.appliedDate || '');
+        }
+        return (b.updatedAt || '').localeCompare(a.updatedAt || '');
+      })
+      .filter((app) => {
+        // Ansichts-Tab
+        if (state.activeView === 'active' && CLOSED_STATUSES.has(app.status)) return false;
+        if (state.activeView === 'interviews' && !isUpcomingInterview(app)) return false;
+        if (state.activeView === 'closed' && !CLOSED_STATUSES.has(app.status) && app.status !== 'Zugesagt') {
+          return false;
+        }
+
+        // Konkreter Status-Filter
+        if (state.statusFilter !== 'all' && app.status !== state.statusFilter) return false;
+
+        // Volltextsuche
+        if (query) {
+          const haystack = [app.company, app.role, app.source, app.status, app.notes]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(query)) return false;
+        }
+
+        return true;
+      });
+  }
+
+  function renderApplications() {
+    const listEl = byId('applications-list');
+    const emptyEl = byId('empty-state');
+    const emptyTitle = byId('empty-title');
+    const emptyText = byId('empty-text');
+    const emptyActionBtn = byId('empty-action-btn');
+
+    const filtered = getFilteredApplications();
+    const activeTotal = state.applications.filter(isActiveOpportunity).length;
+
+    const viewSubtitles = {
+      active: 'Standardmäßig siehst du nur deine aktiven Prozesse – Absagen bleiben ruhig im Hintergrund.',
+      interviews: 'Alle Bewerbungen mit anstehenden Gesprächen oder laufenden Interview-Runden.',
+      closed: 'Abgeschlossene Prozesse (Zusagen, Absagen und zurückgezogene Bewerbungen).',
+      all: 'Alle erfassten Bewerbungen im Überblick.'
+    };
+
+    byId('applications-subtitle').textContent = viewSubtitles[state.activeView] || viewSubtitles.active;
+    byId('applications-count').textContent = `${filtered.length} ANGEZEIGT · ${activeTotal} AKTIV`;
+
+    listEl.innerHTML = '';
+
+    if (filtered.length === 0) {
+      emptyEl.hidden = false;
+      listEl.hidden = true;
+
+      if (state.applications.length === 0) {
+        emptyTitle.textContent = 'Noch keine Bewerbungen erfasst.';
+        emptyText.textContent =
+          'Trage deine erste Bewerbung oder eine interessante Stelle ein – jeder Schritt füllt deine Übersicht und Heatmap.';
+        emptyActionBtn.dataset.mode = 'create';
+        emptyActionBtn.innerHTML = '<svg aria-hidden="true"><use href="#i-plus"/></svg> Erste Bewerbung erfassen';
+      } else {
+        emptyTitle.textContent = 'Keine Einträge in dieser Ansicht.';
+        emptyText.textContent =
+          state.activeView === 'active' && !state.searchTerm && state.statusFilter === 'all'
+            ? 'Aktuell sind keine offenen Prozesse vorhanden – lege eine neue Bewerbung an oder wechsle zu „Alle“.'
+            : 'Passe deine Suche oder den Filter an, um wieder Einträge zu sehen.';
+        emptyActionBtn.dataset.mode = 'reset-filter';
+        emptyActionBtn.textContent = 'Alle anzeigen';
+      }
+      return;
+    }
+
+    emptyEl.hidden = true;
+    listEl.hidden = false;
+
+    const fragment = document.createDocumentFragment();
+    for (const app of filtered) {
+      fragment.append(createApplicationRow(app));
+    }
+    listEl.append(fragment);
+  }
+
+  function createApplicationRow(app) {
+    const li = document.createElement('li');
+    const isClosed = CLOSED_STATUSES.has(app.status);
+    li.className = `application-row${isClosed ? ' application-row--closed' : ''}`;
+
+    const mainDiv = document.createElement('div');
+    mainDiv.className = 'app-main';
+
+    const titleLine = document.createElement('div');
+    titleLine.className = 'app-title-line';
+    titleLine.innerHTML = `<span class="app-company">${escapeHtml(app.company)}</span><span class="app-role">${escapeHtml(app.role)}</span>`;
+    mainDiv.append(titleLine);
+
+    const metaDiv = document.createElement('div');
+    metaDiv.className = 'app-meta';
+
+    const parsedApplied = parseDateKey(app.appliedDate);
+    if (parsedApplied) {
+      const dateSpan = document.createElement('span');
+      dateSpan.textContent = fmtShortDateYear.format(parsedApplied);
+      metaDiv.append(dateSpan);
+    }
+
+    if (app.source) {
+      const sourceSpan = document.createElement('span');
+      sourceSpan.textContent = app.source;
+      metaDiv.append(sourceSpan);
+    }
+
+    if (app.interviewDate) {
+      const parsedInterview = parseDateKey(app.interviewDate);
+      if (parsedInterview) {
+        const intSpan = document.createElement('span');
+        intSpan.className = 'app-meta-interview';
+        intSpan.textContent = `Gespräch: ${fmtShortDate.format(parsedInterview)}`;
+        metaDiv.append(intSpan);
+      }
+    }
+
+    const safeLink = safeExternalUrl(app.jobLink);
+    if (safeLink) {
+      const link = document.createElement('a');
+      link.className = 'app-link';
+      link.href = safeLink;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.innerHTML = 'Stellenanzeige <svg aria-hidden="true"><use href="#i-external"/></svg>';
+      metaDiv.append(link);
+    }
+
+    mainDiv.append(metaDiv);
+
+    if (app.notes) {
+      const notesP = document.createElement('p');
+      notesP.className = 'app-notes';
+      notesP.textContent = app.notes;
+      mainDiv.append(notesP);
+    }
+
+    // Rechte Aktionsspalte: Inline-Status + Bearbeiten + Löschen
+    const actionsDiv = document.createElement('div');
+    actionsDiv.className = 'app-actions';
+
+    const statusSelect = document.createElement('select');
+    statusSelect.className = 'status-select';
+    statusSelect.dataset.tone = getStatusTone(app.status);
+    statusSelect.setAttribute('aria-label', `Status für ${app.company} ändern`);
+
+    for (const optionValue of STATUS_OPTIONS) {
+      const opt = document.createElement('option');
+      opt.value = optionValue;
+      opt.textContent = optionValue;
+      opt.selected = optionValue === app.status;
+      statusSelect.append(opt);
+    }
+
+    statusSelect.addEventListener('change', () => {
+      updateApplicationStatus(app.id, statusSelect.value);
+    });
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'icon-button';
+    editBtn.setAttribute('aria-label', `${app.company} bearbeiten`);
+    editBtn.title = 'Bearbeiten';
+    editBtn.innerHTML = '<svg aria-hidden="true"><use href="#i-edit"/></svg>';
+    editBtn.addEventListener('click', () => openApplicationDialog(app));
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'icon-button';
+    deleteBtn.setAttribute('aria-label', `${app.company} löschen`);
+    deleteBtn.title = 'Löschen';
+    deleteBtn.innerHTML = '<svg aria-hidden="true"><use href="#i-trash"/></svg>';
+    deleteBtn.addEventListener('click', () => deleteApplication(app.id));
+
+    actionsDiv.append(statusSelect, editBtn, deleteBtn);
+    li.append(mainDiv, actionsDiv);
+
+    return li;
+  }
+
+  function updateApplicationStatus(id, newStatus) {
+    const existing = state.applications.find((item) => item.id === id);
+    if (!existing || existing.status === newStatus) return;
+
+    const wasSaved = existing.status === 'Gespeichert';
+    state.applications = state.applications.map((item) =>
+      item.id === id
+        ? {
+            ...item,
+            status: newStatus,
+            appliedDate: wasSaved && newStatus === 'Beworben' ? todayKey : item.appliedDate,
+            updatedAt: new Date().toISOString()
+          }
+        : item
+    );
+    persistApplications();
+
+    // Fortschritt im Status automatisch als Aktivität in der Heatmap festhalten
+    if (HIGHLIGHT_STATUSES.has(newStatus)) {
+      state.manualActivities.push({
+        id: createId(),
+        date: todayKey,
+        text: `Status aktualisiert (${existing.company}): ${newStatus}`
+      });
+      persistActivities();
+    }
+
+    renderAll();
+  }
+
+  async function deleteApplication(id) {
+    const targetApp = state.applications.find((item) => item.id === id);
+    if (!targetApp) return;
+
+    const confirmed = await openConfirmDialog({
+      title: 'Bewerbung löschen?',
+      message: `Möchtest du die Bewerbung bei „${targetApp.company}“ (${targetApp.role}) wirklich entfernen?`,
+      note: 'Der Eintrag wird dauerhaft aus deinem lokalen Speicher entfernt.',
+      confirmLabel: 'Löschen',
+      tone: 'danger'
+    });
+    if (!confirmed) return;
+
+    state.applications = state.applications.filter((item) => item.id !== id);
+    persistApplications();
+    renderAll();
+  }
+
+  /* ========================================================================
+     7. DIALOGE: BEWERBUNG, WOCHENZIEL & MANUELLE AKTIVITÄT
+     ======================================================================== */
+
+  const appDialog = byId('application-dialog');
+  const appForm = byId('application-form');
+
+  function openApplicationDialog(existingApp = null) {
+    appForm.reset();
+
+    if (existingApp) {
+      byId('app-dialog-title').textContent = 'Bewerbung bearbeiten';
+      byId('save-app-button').textContent = 'Änderungen speichern';
+      byId('app-id').value = existingApp.id;
+      byId('app-company').value = existingApp.company || '';
+      byId('app-role').value = existingApp.role || '';
+      byId('app-status').value = existingApp.status || 'Beworben';
+      byId('app-date').value = existingApp.appliedDate || todayKey;
+      byId('app-source').value = existingApp.source || '';
+      byId('app-interview-date').value = existingApp.interviewDate || '';
+      byId('app-link').value = existingApp.jobLink || '';
+      byId('app-notes').value = existingApp.notes || '';
+    } else {
+      byId('app-dialog-title').textContent = 'Neue Bewerbung';
+      byId('save-app-button').textContent = 'Bewerbung speichern';
+      byId('app-id').value = '';
+      byId('app-status').value = 'Beworben';
+      byId('app-date').value = todayKey;
+    }
+
+    appDialog.showModal();
+    byId('app-company').focus();
+  }
+
+  appForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    const index = buttons.indexOf(event.target) + delta;
-    buttons[Math.max(0, Math.min(index, buttons.length - 1))].focus();
+
+    const id = byId('app-id').value.trim();
+    const company = byId('app-company').value.trim();
+    const role = byId('app-role').value.trim();
+    const status = byId('app-status').value;
+    const appliedDate = byId('app-date').value || todayKey;
+    const source = byId('app-source').value.trim();
+    const interviewDate = byId('app-interview-date').value || '';
+    const jobLink = byId('app-link').value.trim();
+    const notes = byId('app-notes').value.trim();
+
+    if (!company || !role) return;
+
+    const nowIso = new Date().toISOString();
+
+    if (id) {
+      state.applications = state.applications.map((item) =>
+        item.id === id
+          ? { ...item, company, role, status, appliedDate, source, interviewDate, jobLink, notes, updatedAt: nowIso }
+          : item
+      );
+    } else {
+      state.applications.unshift({
+        id: createId(),
+        company,
+        role,
+        status,
+        appliedDate,
+        source,
+        interviewDate,
+        jobLink,
+        notes,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+    }
+
+    persistApplications();
+    appDialog.close();
+    renderAll();
   });
-  heatmap.append(months, weekdays, cells);
-  byId("activity-total").textContent = total + " activities logged";
-}
 
-const chart = byId("chart");
-let range = 90;
-let chartModel;
-let activeIndex = null;
-function renderChart() {
-  const start = range === "all" ? applications[0].submitted : today - (range - 1) * DAY;
-  const points = [];
-  let count = 0;
-  for (let date = start; date <= today; date += DAY) {
-    while (count < applications.length && applications[count].submitted <= date) count++;
-    points.push({ date, count });
-  }
-  const width = chart.clientWidth;
-  const height = chart.clientHeight;
-  if (!width || !height) return;
-  const left = 34, right = width - 14, top = 14, bottom = height - 25;
-  const spread = points.at(-1).count - points[0].count;
-  const step = spread > 30 ? 10 : spread > 10 ? 5 : 2;
-  const minimum = Math.max(0, Math.floor((points[0].count - 1) / step) * step);
-  const maximum = Math.ceil((points.at(-1).count + 1) / step) * step;
-  const x = (index) => left + index * (right - left) / (points.length - 1);
-  const y = (value) => bottom - (value - minimum) * (bottom - top) / (maximum - minimum);
-  const stepPath = points.map(({ count: value }, index) =>
-    index === 0 ? "M " + x(index) + " " + y(value) : " H " + x(index) + " V " + y(value)
-  ).join("");
-  const grid = [];
-  for (let value = minimum; value <= maximum; value += step) {
-    grid.push('<path d="M' + left + ' ' + y(value) + 'H' + right + '"/><text x="' + (left - 8) +
-      '" y="' + (y(value) + 4) + '" text-anchor="end">' + value + '</text>');
-  }
-  const intervals = width < 410 ? 3 : 5;
-  for (let tick = 0; tick <= intervals; tick++) {
-    const index = Math.round(tick * (points.length - 1) / intervals);
-    const align = tick === 0 ? "start" : tick === intervals ? "end" : "middle";
-    grid.push('<path d="M' + x(index) + ' ' + top + 'V' + bottom + '"/><text x="' + x(index) +
-      '" y="' + (height - 6) + '" text-anchor="' + align + '">' + shortDate.format(points[index].date) + '</text>');
-  }
-  chart.innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + width + ' ' + height + '">' +
-    '<g class="chart-grid">' + grid.join("") + '</g><path class="chart-area" d="' + stepPath +
-    ' L ' + right + ' ' + bottom + ' H ' + left + ' Z"/><path class="chart-line" d="' + stepPath +
-    '"/><circle class="chart-point" r="4" cx="' + right + '" cy="' + y(points.at(-1).count) +
-    '"/><g visibility="hidden" data-inspector><path class="crosshair"/><circle class="chart-point" r="4"/></g></svg>';
-  chartModel = { points, x, y, left, right, top, bottom, inspector: chart.querySelector("[data-inspector]") };
-  activeIndex = null;
-  hideTooltip();
-}
+  byId('open-new-application').addEventListener('click', () => openApplicationDialog());
+  byId('close-app-dialog').addEventListener('click', () => appDialog.close());
+  byId('cancel-app-dialog').addEventListener('click', () => appDialog.close());
 
-function inspectChart(index) {
-  const { points, x, y, left, right, top, bottom, inspector } = chartModel;
-  activeIndex = Math.max(0, Math.min(index, points.length - 1));
-  const point = points[activeIndex];
-  const px = x(activeIndex), py = y(point.count);
-  inspector.setAttribute("visibility", "visible");
-  inspector.firstElementChild.setAttribute("d", "M" + px + " " + top + "V" + bottom + " M" + left + " " + py + "H" + right);
-  inspector.lastElementChild.setAttribute("cx", px);
-  inspector.lastElementChild.setAttribute("cy", py);
-  const bounds = chart.getBoundingClientRect();
-  showTooltip(fullDate.format(point.date) + "\n" + point.count + " applications submitted", bounds.left + px, bounds.top + py);
-}
-function clearChartInspection() {
-  chartModel?.inspector.setAttribute("visibility", "hidden");
-  activeIndex = null;
-  hideTooltip();
-}
-chart.addEventListener("pointermove", (event) => {
-  if (!chartModel) return;
-  const { left, right, points } = chartModel;
-  const offset = event.clientX - chart.getBoundingClientRect().left;
-  inspectChart(Math.round((offset - left) / (right - left) * (points.length - 1)));
-});
-chart.addEventListener("pointerleave", clearChartInspection);
-chart.addEventListener("focus", () => {
-  if (chartModel) inspectChart(chartModel.points.length - 1);
-});
-chart.addEventListener("blur", clearChartInspection);
-chart.addEventListener("keydown", (event) => {
-  if (!chartModel || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-  event.preventDefault();
-  inspectChart((activeIndex ?? chartModel.points.length - 1) + (event.key === "ArrowLeft" ? -1 : 1));
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") clearChartInspection();
-});
-byId("ranges").addEventListener("click", (event) => {
-  if (!event.target.matches("button[data-days]")) return;
-  const selection = event.target.dataset.days;
-  range = selection === "all" ? selection : Number(selection);
-  for (const button of byId("ranges").querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(button === event.target));
-  }
-  renderChart();
-});
+  // Wochenziel-Dialog
+  const goalDialog = byId('goal-dialog');
+  const targetField = byId('weekly-target');
 
-renderMetrics();
-renderGoal();
-renderLists();
-renderHeatmap();
-renderChart();
-new ResizeObserver(renderChart).observe(chart);
+  byId('edit-goal').addEventListener('click', () => {
+    goalDialog.returnValue = '';
+    targetField.value = String(state.weeklyTarget);
+    goalDialog.showModal();
+    targetField.select();
+  });
+
+  goalDialog.addEventListener('close', () => {
+    if (goalDialog.returnValue === 'save') {
+      const nextTarget = Math.max(1, Math.min(50, Math.round(targetField.valueAsNumber || 5)));
+      state.weeklyTarget = nextTarget;
+      persistWeeklyTarget();
+      renderGoal();
+    }
+  });
+
+  // Aktivitäts-Dialog für tägliche Schritte ohne Bewerbung
+  const activityDialog = byId('activity-dialog');
+  const activityForm = byId('activity-form');
+  const activityTextInput = byId('activity-text');
+  const activityDateInput = byId('activity-date');
+
+  byId('open-activity-dialog').addEventListener('click', () => {
+    activityForm.reset();
+    activityDateInput.value = todayKey;
+    activityDialog.showModal();
+    activityTextInput.focus();
+  });
+
+  byId('cancel-activity-dialog').addEventListener('click', () => activityDialog.close());
+
+  byId('activity-presets').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-preset]');
+    if (!btn) return;
+    activityTextInput.value = btn.dataset.preset;
+    activityTextInput.focus();
+  });
+
+  activityForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const text = activityTextInput.value.trim();
+    const date = activityDateInput.value || todayKey;
+    if (!text) return;
+
+    state.manualActivities.push({
+      id: createId(),
+      date,
+      text
+    });
+    persistActivities();
+    activityDialog.close();
+    renderHeatmap();
+  });
+
+  /* ========================================================================
+     8. FILTER-, SUCH- & EMPTY-STATE-STEUERUNG
+     ======================================================================== */
+
+  function setActiveView(nextView) {
+    state.activeView = nextView;
+    for (const btn of byId('view-tabs').querySelectorAll('button[data-view]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.view === nextView));
+    }
+    renderApplications();
+  }
+
+  byId('view-tabs').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-view]');
+    if (!btn) return;
+    setActiveView(btn.dataset.view);
+  });
+
+  byId('search-input').addEventListener('input', (event) => {
+    state.searchTerm = event.target.value;
+    renderApplications();
+  });
+
+  byId('status-filter').addEventListener('change', (event) => {
+    state.statusFilter = event.target.value;
+    // Wenn explizit nach einem geschlossenen Status gefiltert wird, Ansicht auf „Alle“ umschalten
+    if (CLOSED_STATUSES.has(state.statusFilter) && state.activeView === 'active') {
+      setActiveView('all');
+      return;
+    }
+    renderApplications();
+  });
+
+  byId('empty-action-btn').addEventListener('click', (event) => {
+    const mode = event.currentTarget.dataset.mode;
+    if (mode === 'reset-filter') {
+      state.searchTerm = '';
+      state.statusFilter = 'all';
+      byId('search-input').value = '';
+      byId('status-filter').value = 'all';
+      setActiveView('all');
+    } else {
+      openApplicationDialog();
+    }
+  });
+
+  // Eigenes Bestätigungs- & Hinweis-Modal (ersetzt native file:///-Popups)
+  const confirmDialog = byId('confirm-dialog');
+  const confirmTitleEl = byId('confirm-dialog-title');
+  const confirmMessageEl = byId('confirm-dialog-message');
+  const confirmNoteEl = byId('confirm-dialog-note');
+  const confirmCancelBtn = byId('confirm-cancel-btn');
+  const confirmAcceptBtn = byId('confirm-accept-btn');
+  let resolveConfirmPromise = null;
+
+  function openConfirmDialog({
+    title,
+    message,
+    note = '',
+    confirmLabel = 'Bestätigen',
+    cancelLabel = 'Abbrechen',
+    tone = 'primary', // 'primary' | 'danger'
+    isAlert = false
+  }) {
+    confirmTitleEl.textContent = title;
+    confirmMessageEl.textContent = message;
+    if (note) {
+      confirmNoteEl.textContent = note;
+      confirmNoteEl.hidden = false;
+    } else {
+      confirmNoteEl.textContent = '';
+      confirmNoteEl.hidden = true;
+    }
+
+    confirmCancelBtn.textContent = cancelLabel;
+    confirmCancelBtn.hidden = isAlert;
+    confirmAcceptBtn.textContent = confirmLabel;
+    confirmAcceptBtn.className = tone === 'danger' ? 'danger-button' : 'primary-button';
+
+    confirmDialog.returnValue = 'cancel';
+    confirmDialog.showModal();
+    if (isAlert) {
+      confirmAcceptBtn.focus();
+    } else {
+      confirmCancelBtn.focus();
+    }
+
+    return new Promise((resolve) => {
+      resolveConfirmPromise = resolve;
+    });
+  }
+
+  byId('close-confirm-dialog').addEventListener('click', () => confirmDialog.close('cancel'));
+  confirmCancelBtn.addEventListener('click', () => confirmDialog.close('cancel'));
+  confirmDialog.addEventListener('close', () => {
+    if (resolveConfirmPromise) {
+      const done = resolveConfirmPromise;
+      resolveConfirmPromise = null;
+      done(confirmDialog.returnValue === 'confirm');
+    }
+  });
+
+  // Backdrop-Klick schließt Modals angenehm
+  for (const dlg of [appDialog, goalDialog, activityDialog, confirmDialog]) {
+    dlg.addEventListener('click', (event) => {
+      if (event.target === dlg) dlg.close('cancel');
+    });
+  }
+
+  /* ========================================================================
+     8b. JSON-BACKUP (EXPORT & IMPORT FÜR ZUSÄTZLICHE DATENSICHERHEIT)
+     ======================================================================== */
+
+  function exportBackup() {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      weeklyTarget: state.weeklyTarget,
+      applications: state.applications,
+      manualActivities: state.manualActivities
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `career-journey-backup-${todayKey}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    updateStorageStatus(`Backup heruntergeladen: career-journey-backup-${todayKey}.json`);
+  }
+
+  function handleImportFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        if (!parsed || !Array.isArray(parsed.applications)) {
+          await openConfirmDialog({
+            title: 'Ungültige Backup-Datei',
+            message: 'Die ausgewählte Datei ist kein gültiges Career-Journey-Backup.',
+            confirmLabel: 'Verstanden',
+            isAlert: true
+          });
+          return;
+        }
+
+        if (state.applications.length > 0) {
+          const confirmed = await openConfirmDialog({
+            title: 'Backup laden?',
+            message: `Möchtest du deine aktuellen ${state.applications.length} Einträge durch die ${parsed.applications.length} Einträge aus dem Backup ersetzen?`,
+            note: 'Tipp: Erstelle bei Bedarf vorher über „Backup sichern“ eine Kopie deines aktuellen Stands.',
+            confirmLabel: 'Backup laden'
+          });
+          if (!confirmed) return;
+        }
+
+        state.applications = parsed.applications.map((item) => ({
+          id: item.id || createId(),
+          company: String(item.company || '').trim(),
+          role: String(item.role || '').trim(),
+          status: STATUS_OPTIONS.includes(item.status) ? item.status : 'Beworben',
+          appliedDate: parseDateKey(item.appliedDate) ? item.appliedDate : todayKey,
+          source: String(item.source || '').trim(),
+          interviewDate: parseDateKey(item.interviewDate) ? item.interviewDate : '',
+          jobLink: String(item.jobLink || '').trim(),
+          notes: String(item.notes || '').trim(),
+          createdAt: item.createdAt || new Date().toISOString(),
+          updatedAt: item.updatedAt || new Date().toISOString()
+        })).filter((item) => item.company && item.role);
+
+        state.manualActivities = Array.isArray(parsed.manualActivities)
+          ? parsed.manualActivities
+              .map((act) => ({
+                id: act.id || createId(),
+                date: parseDateKey(act.date) ? act.date : todayKey,
+                text: String(act.text || '').trim()
+              }))
+              .filter((act) => act.text)
+          : [];
+
+        const importedTarget = Number(parsed.weeklyTarget);
+        if (Number.isInteger(importedTarget) && importedTarget >= 1 && importedTarget <= 50) {
+          state.weeklyTarget = importedTarget;
+        }
+
+        persistApplications();
+        persistActivities();
+        persistWeeklyTarget();
+        renderAll();
+        updateStorageStatus(`Backup wiederhergestellt · ${state.applications.length} Bewerbungen geladen`);
+      } catch {
+        await openConfirmDialog({
+          title: 'Backup konnte nicht gelesen werden',
+          message: 'Die Datei enthält kein gültiges JSON-Format.',
+          confirmLabel: 'Verstanden',
+          isAlert: true
+        });
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  byId('export-backup').addEventListener('click', exportBackup);
+  byId('import-backup').addEventListener('click', () => byId('import-file-input').click());
+  byId('import-file-input').addEventListener('change', handleImportFile);
+
+  /* ========================================================================
+     9. INITIALISIERUNG
+     ======================================================================== */
+
+  function renderAll() {
+    renderMetrics();
+    renderGoal();
+    renderHeatmap();
+    renderApplications();
+  }
+
+  renderHeaderDates();
+  renderAll();
+  updateStorageStatus();
+})();

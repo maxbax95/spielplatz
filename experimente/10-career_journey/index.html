@@ -1,98 +1,312 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A workspace for tracking your job search progress.">
+  <meta name="description" content="Career Journey – Ein ruhiger, motivierender Bewerbungstracker mit Fokus auf deinen Einsatz und Fortschritt.">
   <meta name="theme-color" content="#0b0c0a">
-  <title>Overview · Career Journey</title>
+  <title>Career Journey · Bewerbungstracker</title>
   <link rel="stylesheet" href="style.css">
   <script src="script.js" defer></script>
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-mark" viewBox="0 0 24 24"><path d="M3 17h5l4-10h9M3 22h8l4-10h6M3 12h2l4-10h12"/></symbol>
-    <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
-    <symbol id="i-watch" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4m-6 3v4"/></symbol>
-    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
-    <symbol id="i-journey" viewBox="0 0 24 24"><path d="m3 17 6-7 4 4 8-9M15 5h6v6"/></symbol>
-    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M4 8v12h16V8M3 4h18v4H3zm6 8h6"/></symbol>
-    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m12 2 3 3 4 1 1 4 2 2-2 2-1 4-4 1-3 3-3-3-4-1-1-4-2-2 2-2 1-4 4-1z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16"/><path d="M8 3v4m8-4v4M4 10h16"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 15 11-11 4 4L9 19l-5 1zm8-8 4 4"/></symbol>
-    <symbol id="i-diamond" viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 5h5v5M10 14 19 5M19 13v6H5V5h6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 19h14"/></symbol>
   </svg>
-  <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="./" aria-label="Career Journey overview">
-        <span class="brand-icon"><svg aria-hidden="true"><use href="#i-mark"/></svg></span>
-        <span>Career Journey<small>PERSONAL WORKSPACE</small></span>
-      </a>
-      <nav class="navigation" aria-label="Workspace">
-        <span class="nav-caption">WORKSPACE</span>
-        <a class="nav-item current" href="./" aria-current="page"><svg aria-hidden="true"><use href="#i-overview"/></svg>Overview<span>01</span></a>
-        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-watch"/></svg>Opportunities<span>02</span></span>
-        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-file"/></svg>Applications<span>03</span></span>
-        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-journey"/></svg>Journey<span>04</span></span>
-        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-archive"/></svg>Archive<span>05</span></span>
-      </nav>
-      <div class="sidebar-footer">
-        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-settings"/></svg>Settings</span>
-        <div class="workspace-status"><span></span> SAMPLE WORKSPACE</div>
+
+  <div class="workspace">
+    <!-- Schmale Kopfzeile bündig zum Hauptbereich -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <a class="brand" href="./" aria-label="Career Journey Startseite">
+          <span class="brand-icon"><svg aria-hidden="true"><use href="#i-mark"/></svg></span>
+          <span>Career Journey<small>BEWERBUNGSTRACKER</small></span>
+        </a>
+        <span class="topbar-divider" aria-hidden="true">/</span>
+        <a class="back-link" href="../../index.html">Spielplatz</a>
       </div>
-    </aside>
-    <div class="workspace">
-      <header class="topbar"><div>Workspace <span>/</span> <strong>Overview</strong></div><time datetime="2026-12-02"><svg aria-hidden="true"><use href="#i-calendar"/></svg> WED, 02 DEC 2026</time></header>
-      <main>
-        <header class="page-header">
-          <div><h1>Overview</h1><p>Your job search activity and upcoming actions.</p></div>
-          <span class="snapshot"><span></span> DEMO DATA</span>
-        </header>
-        <section class="metrics" id="metrics" aria-label="Key metrics"></section>
-        <div class="dashboard">
-          <div class="dashboard-main">
-            <section class="panel progress-panel" aria-labelledby="progress-title">
-              <header class="panel-header">
-                <div><h2 id="progress-title">Cumulative progress</h2><p>Applications submitted over time</p></div>
-                <div class="ranges" id="ranges" role="group" aria-label="Chart time range">
-                  <button type="button" data-days="7" aria-pressed="false">7D</button>
-                  <button type="button" data-days="30" aria-pressed="false">30D</button>
-                  <button type="button" data-days="90" aria-pressed="true">90D</button>
-                  <button type="button" data-days="all" aria-pressed="false">ALL</button>
-                </div>
-              </header>
-              <div id="chart" class="chart" tabindex="0" role="group" aria-label="Cumulative submissions. Use the arrow keys to inspect dates."></div>
-            </section>
-            <section class="panel activity-panel" aria-labelledby="activity-title">
-              <header class="panel-header"><div><h2 id="activity-title">Activity heatmap</h2><p>Daily job search activity</p></div><span class="panel-meta">LAST 26 WEEKS</span></header>
-              <div class="heatmap-scroll"><div class="heatmap-layout" id="heatmap"></div></div>
-              <footer class="heat-footer"><span id="activity-total"></span><span class="legend">Less <i></i><i></i><i></i><i></i><i></i> More</span></footer>
-            </section>
+      <time id="today-date" datetime=""><svg aria-hidden="true"><use href="#i-calendar"/></svg><span></span></time>
+    </header>
+
+    <main>
+      <!-- Seitenkopf mit direkter Hauptaktion -->
+      <header class="page-header">
+        <div>
+          <h1>Übersicht</h1>
+          <p>Dein Einsatz, deine aktiven Chancen und dein Fortschritt – ruhig und klar im Blick.</p>
+        </div>
+        <button class="primary-button" id="open-new-application" type="button">
+          <svg aria-hidden="true"><use href="#i-plus"/></svg>
+          Neue Bewerbung
+        </button>
+      </header>
+
+      <!-- 4 motivierende Kennzahlen (Fokus auf Einsatz & Chancen) -->
+      <section class="metrics" id="metrics" aria-label="Kennzahlen"></section>
+
+      <!-- Momentum-Bereich: Echte Aktivitäts-Heatmap + kompaktes Wochenziel -->
+      <div class="momentum-grid">
+        <section class="panel activity-panel" aria-labelledby="activity-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="activity-title">Aktivitäts-Heatmap</h2>
+              <p>Täglicher Einsatz rund um deine Jobsuche</p>
+            </div>
+            <div class="panel-header-actions">
+              <span class="panel-meta">LETZTE 26 WOCHEN</span>
+              <button class="subtle-button" id="open-activity-dialog" type="button" title="Tägliche Aktivität ohne Bewerbung festhalten">
+                <svg aria-hidden="true"><use href="#i-plus"/></svg>
+                Aktivität
+              </button>
+            </div>
+          </header>
+          <div class="heatmap-scroll">
+            <div class="heatmap-layout" id="heatmap"></div>
           </div>
-          <div class="dashboard-side">
-            <section class="panel objective" aria-labelledby="objective-title">
-              <header class="panel-header"><div><h2 id="objective-title">Weekly objective</h2><p>30 Nov – 06 Dec</p></div><button class="icon-button" id="edit-goal" type="button" aria-label="Edit weekly target" title="Edit weekly target"><svg aria-hidden="true"><use href="#i-edit"/></svg></button></header>
-              <div id="goal-display" aria-live="polite"></div>
-            </section>
-            <section class="panel" aria-labelledby="actions-title">
-              <header class="panel-header"><div><h2 id="actions-title">Action center</h2><p>Upcoming tasks and events</p></div><span class="panel-meta" id="task-count"></span></header>
-              <div id="actions" class="panel-list"></div>
-            </section>
-            <section class="panel" aria-labelledby="milestones-title">
-              <header class="panel-header"><div><h2 id="milestones-title">Recent milestones</h2><p>Accomplishments along the way</p></div></header>
-              <ul id="milestones" class="panel-list"></ul>
-            </section>
+          <footer class="heat-footer">
+            <span id="activity-total">0 Aktivitäten erfasst</span>
+            <span class="legend">Weniger <i></i><i></i><i></i><i></i><i></i> Mehr</span>
+          </footer>
+        </section>
+
+        <section class="panel objective" aria-labelledby="objective-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="objective-title">Wochenziel</h2>
+              <p id="week-range"></p>
+            </div>
+            <button class="icon-button" id="edit-goal" type="button" aria-label="Wochenziel bearbeiten" title="Wochenziel bearbeiten">
+              <svg aria-hidden="true"><use href="#i-edit"/></svg>
+            </button>
+          </header>
+          <div id="goal-display" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <!-- Hauptbereich: Bewerbungsliste -->
+      <section class="panel applications-panel" aria-labelledby="applications-title">
+        <header class="panel-header applications-header">
+          <div>
+            <h2 id="applications-title">Deine Bewerbungen</h2>
+            <p id="applications-subtitle">Standardmäßig siehst du nur deine aktiven Prozesse.</p>
+          </div>
+          <span class="panel-meta" id="applications-count">0 AKTIV</span>
+        </header>
+
+        <!-- Filter- & Suchleiste -->
+        <div class="list-toolbar">
+          <div class="ranges" id="view-tabs" role="group" aria-label="Ansichtsfilter">
+            <button type="button" data-view="active" aria-pressed="true">Aktive</button>
+            <button type="button" data-view="interviews" aria-pressed="false">Gespräche</button>
+            <button type="button" data-view="closed" aria-pressed="false">Abgeschlossen</button>
+            <button type="button" data-view="all" aria-pressed="false">Alle</button>
+          </div>
+
+          <div class="toolbar-controls">
+            <label class="search-field">
+              <svg aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="search-input" type="search" placeholder="Unternehmen, Rolle, Quelle suchen..." aria-label="Bewerbungen durchsuchen">
+            </label>
+            <select id="status-filter" class="toolbar-select" aria-label="Nach konkretem Status filtern">
+              <option value="all">Alle Status</option>
+              <option value="Gespeichert">Gespeichert</option>
+              <option value="Beworben">Beworben</option>
+              <option value="Einladung">Einladung</option>
+              <option value="1. Runde">1. Runde</option>
+              <option value="2. Runde">2. Runde</option>
+              <option value="Zugesagt">Zugesagt</option>
+              <option value="Abgelehnt">Abgelehnt</option>
+              <option value="Zurückgezogen">Zurückgezogen</option>
+            </select>
           </div>
         </div>
-      </main>
-    </div>
+
+        <!-- Leerzustand -->
+        <div id="empty-state" class="empty-state" hidden>
+          <h3 id="empty-title">Noch keine Bewerbungen erfasst.</h3>
+          <p id="empty-text">Trage deine erste Bewerbung oder eine interessante Stelle ein – jeder Schritt füllt deine Übersicht und Heatmap.</p>
+          <button class="primary-button" id="empty-action-btn" type="button">
+            <svg aria-hidden="true"><use href="#i-plus"/></svg>
+            Erste Bewerbung erfassen
+          </button>
+        </div>
+
+        <!-- Liste -->
+        <ul id="applications-list" class="applications-list"></ul>
+      </section>
+    </main>
+
+    <!-- Dezente Speicher- & Backup-Fußzeile (bündig zum Hauptbereich) -->
+    <footer class="storage-footer" aria-label="Lokale Speicherung und Datensicherung">
+      <div class="storage-status" id="storage-status" role="status" aria-live="polite">
+        <span class="storage-dot" aria-hidden="true"></span>
+        <span id="storage-status-text">Lokal im Browser gespeichert</span>
+      </div>
+      <div class="storage-actions">
+        <button class="subtle-button" id="export-backup" type="button" title="Alle Bewerbungen, Aktivitäten und Wochenziel als JSON-Datei sichern">
+          <svg aria-hidden="true"><use href="#i-download"/></svg>
+          Backup sichern
+        </button>
+        <button class="subtle-button" id="import-backup" type="button" title="Gesicherte JSON-Backup-Datei wiederherstellen">
+          <svg aria-hidden="true"><use href="#i-upload"/></svg>
+          Backup laden
+        </button>
+        <input id="import-file-input" type="file" accept="application/json,.json" hidden>
+      </div>
+    </footer>
   </div>
-  <dialog id="goal-dialog">
+
+  <!-- Modal: Bewerbung erfassen / bearbeiten -->
+  <dialog id="application-dialog" class="modal-dialog modal-dialog--wide" aria-labelledby="app-dialog-title">
+    <form id="application-form" method="dialog">
+      <div class="dialog-header">
+        <div>
+          <h2 id="app-dialog-title">Neue Bewerbung</h2>
+          <p class="dialog-subtitle">Wird direkt lokal in deinem Browser gespeichert.</p>
+        </div>
+        <button class="icon-button" id="close-app-dialog" type="button" aria-label="Dialog schließen">
+          <svg aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+
+      <input type="hidden" id="app-id">
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="app-company">Unternehmen *</label>
+          <input id="app-company" type="text" placeholder="z. B. Sonnen GmbH" required>
+        </div>
+
+        <div class="field">
+          <label for="app-role">Jobbezeichnung *</label>
+          <input id="app-role" type="text" list="role-suggestions" placeholder="z. B. Technical Account Manager" required>
+          <datalist id="role-suggestions">
+            <option value="Technical Account Manager"></option>
+            <option value="Customer Success"></option>
+            <option value="Entwickler"></option>
+            <option value="Customer Support"></option>
+          </datalist>
+        </div>
+
+        <div class="field">
+          <label for="app-status">Status *</label>
+          <select id="app-status" required>
+            <option value="Gespeichert">Gespeichert (gemerkte Chance)</option>
+            <option value="Beworben" selected>Beworben</option>
+            <option value="Einladung">Einladung</option>
+            <option value="1. Runde">1. Runde</option>
+            <option value="2. Runde">2. Runde</option>
+            <option value="Zugesagt">Zugesagt</option>
+            <option value="Abgelehnt">Abgelehnt</option>
+            <option value="Zurückgezogen">Zurückgezogen</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="app-date">Bewerbungsdatum *</label>
+          <input id="app-date" type="date" required>
+        </div>
+
+        <div class="field">
+          <label for="app-source">Bewerbungsseite / Quelle</label>
+          <input id="app-source" type="text" placeholder="z. B. LinkedIn, StepStone, Firmenwebsite">
+        </div>
+
+        <div class="field">
+          <label for="app-interview-date">Nächstes Gespräch (optional)</label>
+          <input id="app-interview-date" type="date">
+        </div>
+
+        <div class="field field--full">
+          <label for="app-link">Link zur Stellenanzeige (optional)</label>
+          <input id="app-link" type="url" placeholder="https://...">
+        </div>
+
+        <div class="field field--full">
+          <label for="app-notes">Notiz (optional)</label>
+          <textarea id="app-notes" rows="3" placeholder="Kontaktperson, nächster Schritt oder wichtige Infos zur Stelle"></textarea>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" id="cancel-app-dialog">Abbrechen</button>
+        <button class="primary-button" type="submit" id="save-app-button">Bewerbung speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Wochenziel bearbeiten -->
+  <dialog id="goal-dialog" class="modal-dialog" aria-labelledby="goal-dialog-title">
     <form method="dialog">
-      <h2>Edit weekly objective</h2>
-      <label for="weekly-target">Application target</label>
-      <input id="weekly-target" name="target" type="number" min="1" max="50" required>
-      <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary-button" value="save">Save target</button></div>
+      <h2 id="goal-dialog-title">Wochenziel anpassen</h2>
+      <p class="dialog-subtitle">Ein realistisches Ziel hält den Fokus hoch – ohne Druck.</p>
+      <div class="field">
+        <label for="weekly-target">Ziel-Bewerbungen pro Woche</label>
+        <input id="weekly-target" name="target" type="number" min="1" max="50" required>
+      </div>
+      <div class="dialog-actions">
+        <button value="cancel" formnovalidate>Abbrechen</button>
+        <button class="primary-button" value="save">Ziel speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Manuelle Jobsuche-Aktivität für die Heatmap loggen -->
+  <dialog id="activity-dialog" class="modal-dialog" aria-labelledby="activity-dialog-title">
+    <form id="activity-form" method="dialog">
+      <h2 id="activity-dialog-title">Aktivität festhalten</h2>
+      <p class="dialog-subtitle">Auch Recherche, Vorbereitung oder CV-Feinschliff zählen als Fortschritt.</p>
+
+      <div class="quick-chips" id="activity-presets" aria-label="Schnellauswahl">
+        <button type="button" data-preset="Lebenslauf / Portfolio aktualisiert">CV / Portfolio</button>
+        <button type="button" data-preset="Unternehmen recherchiert">Recherche</button>
+        <button type="button" data-preset="Auf Gespräch vorbereitet">Vorbereitung</button>
+        <button type="button" data-preset="Bei Unternehmen nachgefasst">Follow-up</button>
+      </div>
+
+      <div class="field">
+        <label for="activity-text">Was hast du erledigt? *</label>
+        <input id="activity-text" type="text" placeholder="z. B. Anschreiben überarbeitet" required>
+      </div>
+
+      <div class="field">
+        <label for="activity-date">Datum *</label>
+        <input id="activity-date" type="date" required>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" id="cancel-activity-dialog">Abbrechen</button>
+        <button class="primary-button" type="submit">Aktivität speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Eigene Bestätigung & Hinweise (ersetzt native Browser-Popups) -->
+  <dialog id="confirm-dialog" class="modal-dialog" aria-labelledby="confirm-dialog-title">
+    <form method="dialog">
+      <div class="dialog-header">
+        <div>
+          <h2 id="confirm-dialog-title">Bestätigen</h2>
+          <p id="confirm-dialog-message" class="dialog-subtitle confirm-message"></p>
+        </div>
+        <button class="icon-button" id="close-confirm-dialog" type="button" aria-label="Dialog schließen">
+          <svg aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <p id="confirm-dialog-note" class="confirm-note" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel-btn">Abbrechen</button>
+        <button type="submit" id="confirm-accept-btn" class="primary-button" value="confirm">Bestätigen</button>
+      </div>
     </form>
   </dialog>
 </body>
