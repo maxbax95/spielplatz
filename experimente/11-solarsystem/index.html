@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unser Sonnensystem – Interaktive Entdeckungsreise</title>
+  <meta
+    name="description"
+    content="Interaktive 2D-Simulation unseres Sonnensystems: Erkunde die Sonne, die 8 Planeten und den Zwergplaneten Pluto spielerisch mit Fakten, Größenvergleich und Echtzeit-Animation."
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Haupt-Canvas für die Weltraum-Simulation -->
+    <main class="stage" aria-label="Interaktive Sonnensystem-Simulation">
+      <canvas id="solarCanvas" role="img" aria-label="Animation des Sonnensystems mit Sonne, Planeten und Zwergplanet Pluto"></canvas>
+
+      <!-- Dezenter Hover-Hinweis über Himmelskörpern -->
+      <div id="canvasTooltip" class="canvas-tooltip" hidden aria-hidden="true"></div>
+
+      <!-- Kurzer Einstiegs-Hinweis (blendet sich bei erster Auswahl aus) -->
+      <div id="introHint" class="intro-hint" role="status">
+        <span class="intro-hint__dot" aria-hidden="true"></span>
+        Klicke auf einen Himmelskörper, um seine Fakten zu entdecken
+      </div>
+    </main>
+
+    <!-- Obere Steuerungsleiste (HUD) -->
+    <header class="top-hud">
+      <div class="brand">
+        <div class="brand__mark" aria-hidden="true"></div>
+        <div>
+          <h1 class="brand__title">Unser Sonnensystem</h1>
+          <p class="brand__subtitle" id="simClockDisplay">Simulationszeit: 0 Tage</p>
+        </div>
+      </div>
+
+      <!-- Ansichtsmodus-Umschalter -->
+      <div class="mode-switch" role="tablist" aria-label="Ansichtsmodus wählen">
+        <button
+          type="button"
+          id="btnModeOverview"
+          class="mode-switch__btn is-active"
+          role="tab"
+          aria-selected="true"
+          data-mode="overview"
+        >
+          <span class="mode-switch__icon" aria-hidden="true">◎</span>
+          Übersichts-Modus
+        </button>
+        <button
+          type="button"
+          id="btnModeScale"
+          class="mode-switch__btn"
+          role="tab"
+          aria-selected="false"
+          data-mode="scale"
+        >
+          <span class="mode-switch__icon" aria-hidden="true">◒</span>
+          Größenvergleich
+        </button>
+      </div>
+
+      <!-- Zeitsteuerung -->
+      <div class="time-controls" aria-label="Zeitsteuerung der Simulation">
+        <button
+          type="button"
+          id="btnPlayPause"
+          class="icon-btn"
+          aria-label="Simulation pausieren"
+          title="Pause / Abspielen (Leertaste)"
+        >
+          <span id="playPauseIcon" aria-hidden="true">❚❚</span>
+        </button>
+
+        <div class="speed-control">
+          <div class="speed-control__header">
+            <label for="speedSlider" class="speed-control__label">Geschwindigkeit</label>
+            <output id="speedValue" for="speedSlider" class="speed-control__value">30 Tage/s</output>
+          </div>
+          <input
+            type="range"
+            id="speedSlider"
+            min="0"
+            max="100"
+            step="1"
+            value="42"
+            aria-label="Simulationsgeschwindigkeit von Pause bis Zeitraffer"
+          />
+        </div>
+
+        <button
+          type="button"
+          id="btnReset"
+          class="action-btn"
+          title="Simulation auf Startzustand zurücksetzen"
+        >
+          <span aria-hidden="true">↺</span>
+          <span>Zurücksetzen</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Kontext-Legende unten links (Modus-abhängig) -->
+    <aside class="legend-chip" id="modeLegend" aria-live="polite">
+      <span class="legend-chip__item">
+        <span class="legend-line legend-line--solid" aria-hidden="true"></span>
+        Planetenbahn
+      </span>
+      <span class="legend-chip__item">
+        <span class="legend-line legend-line--dashed" aria-hidden="true"></span>
+        Zwergplanet (Pluto)
+      </span>
+      <span class="legend-chip__item">
+        <span class="legend-dot-spin" aria-hidden="true"></span>
+        Eigenrotation
+      </span>
+    </aside>
+
+    <!-- Untere Schnellauswahl-Leiste für alle 10 Himmelskörper -->
+    <nav class="body-dock" aria-label="Himmelskörper direkt auswählen">
+      <div id="bodyDockList" class="body-dock__list"></div>
+    </nav>
+
+    <!-- Info-Karte (Sidebar / Overlay) -->
+    <aside
+      id="infoPanel"
+      class="info-panel"
+      aria-label="Detailinformationen zum ausgewählten Himmelskörper"
+      aria-hidden="true"
+    >
+      <div class="info-panel__header">
+        <div class="info-panel__nav">
+          <button
+            type="button"
+            id="btnPrevBody"
+            class="icon-btn icon-btn--sm"
+            aria-label="Vorheriger Himmelskörper"
+            title="Vorheriger Himmelskörper"
+          >
+            ←
+          </button>
+          <button
+            type="button"
+            id="btnNextBody"
+            class="icon-btn icon-btn--sm"
+            aria-label="Nächster Himmelskörper"
+            title="Nächster Himmelskörper"
+          >
+            →
+          </button>
+        </div>
+        <button
+          type="button"
+          id="btnClosePanel"
+          class="icon-btn icon-btn--sm"
+          aria-label="Info-Karte schließen"
+          title="Schließen (Esc)"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="info-panel__body">
+        <!-- Live-Vorschau des ausgewählten Himmelskörpers mit Eigenrotation -->
+        <div class="preview-stage">
+          <canvas id="previewCanvas" width="220" height="170" aria-hidden="true"></canvas>
+          <div id="previewSpinBadge" class="preview-spin-badge"></div>
+        </div>
+
+        <!-- Titel & Klassifizierung -->
+        <div class="info-heading">
+          <span id="infoBadge" class="classification-badge">Gesteinsplanet</span>
+          <h2 id="infoName" class="info-heading__name">Erde</h2>
+        </div>
+
+        <!-- Kurzbeschreibung -->
+        <p id="infoDescription" class="info-description"></p>
+
+        <!-- Besonderer Hinweis (z. B. Zwergplanet-Status von Pluto seit 2006) -->
+        <div id="infoSpecialNote" class="special-note" hidden>
+          <div class="special-note__title">★ Zwergplanet seit 2006</div>
+          <p id="infoSpecialNoteText" class="special-note__text"></p>
+        </div>
+
+        <!-- Eckdaten-Raster -->
+        <section class="facts-section" aria-label="Astronomische Eckdaten">
+          <h3 class="section-label">Eckdaten</h3>
+          <dl class="facts-grid">
+            <div class="fact-card">
+              <dt>Durchmesser</dt>
+              <dd id="factDiameter">–</dd>
+              <span id="factDiameterRel" class="fact-card__sub">–</span>
+            </div>
+            <div class="fact-card">
+              <dt>Abstand zur Sonne</dt>
+              <dd id="factDistance">–</dd>
+              <span id="factDistanceSub" class="fact-card__sub">–</span>
+            </div>
+            <div class="fact-card">
+              <dt>Dauer eines Tages</dt>
+              <dd id="factRotation">–</dd>
+              <span id="factRotationSub" class="fact-card__sub">–</span>
+            </div>
+            <div class="fact-card">
+              <dt>Dauer eines Jahres</dt>
+              <dd id="factOrbit">–</dd>
+              <span id="factOrbitSub" class="fact-card__sub">–</span>
+            </div>
+            <div class="fact-card">
+              <dt>Temperatur (Ø)</dt>
+              <dd id="factTemp">–</dd>
+              <span id="factTempSub" class="fact-card__sub">–</span>
+            </div>
+            <div class="fact-card">
+              <dt>Monde</dt>
+              <dd id="factMoons">–</dd>
+              <span id="factMoonsSub" class="fact-card__sub">–</span>
+            </div>
+          </dl>
+        </section>
+
+        <!-- Fun Fact -->
+        <section class="fun-fact" aria-label="Wusstest du schon">
+          <div class="fun-fact__header">
+            <span class="fun-fact__icon" aria-hidden="true">✦</span>
+            <span>Fun Fact</span>
+          </div>
+          <p id="infoFunFact" class="fun-fact__text"></p>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
