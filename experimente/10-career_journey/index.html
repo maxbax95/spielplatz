@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A workspace for tracking your job search progress.">
+  <meta name="theme-color" content="#0b0c0a">
+  <title>Overview · Career Journey</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M3 17h5l4-10h9M3 22h8l4-10h6M3 12h2l4-10h12"/></symbol>
+    <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+    <symbol id="i-watch" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18M8 3v4m8 3v4m-6 3v4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></symbol>
+    <symbol id="i-journey" viewBox="0 0 24 24"><path d="m3 17 6-7 4 4 8-9M15 5h6v6"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M4 8v12h16V8M3 4h18v4H3zm6 8h6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m12 2 3 3 4 1 1 4 2 2-2 2-1 4-4 1-3 3-3-3-4-1-1-4-2-2 2-2 1-4 4-1z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16"/><path d="M8 3v4m8-4v4M4 10h16"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 15 11-11 4 4L9 19l-5 1zm8-8 4 4"/></symbol>
+    <symbol id="i-diamond" viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9z"/></symbol>
+  </svg>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="./" aria-label="Career Journey overview">
+        <span class="brand-icon"><svg aria-hidden="true"><use href="#i-mark"/></svg></span>
+        <span>Career Journey<small>PERSONAL WORKSPACE</small></span>
+      </a>
+      <nav class="navigation" aria-label="Workspace">
+        <span class="nav-caption">WORKSPACE</span>
+        <a class="nav-item current" href="./" aria-current="page"><svg aria-hidden="true"><use href="#i-overview"/></svg>Overview<span>01</span></a>
+        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-watch"/></svg>Opportunities<span>02</span></span>
+        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-file"/></svg>Applications<span>03</span></span>
+        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-journey"/></svg>Journey<span>04</span></span>
+        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-archive"/></svg>Archive<span>05</span></span>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="nav-item" aria-disabled="true"><svg aria-hidden="true"><use href="#i-settings"/></svg>Settings</span>
+        <div class="workspace-status"><span></span> SAMPLE WORKSPACE</div>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar"><div>Workspace <span>/</span> <strong>Overview</strong></div><time datetime="2026-12-02"><svg aria-hidden="true"><use href="#i-calendar"/></svg> WED, 02 DEC 2026</time></header>
+      <main>
+        <header class="page-header">
+          <div><h1>Overview</h1><p>Your job search activity and upcoming actions.</p></div>
+          <span class="snapshot"><span></span> DEMO DATA</span>
+        </header>
+        <section class="metrics" id="metrics" aria-label="Key metrics"></section>
+        <div class="dashboard">
+          <div class="dashboard-main">
+            <section class="panel progress-panel" aria-labelledby="progress-title">
+              <header class="panel-header">
+                <div><h2 id="progress-title">Cumulative progress</h2><p>Applications submitted over time</p></div>
+                <div class="ranges" id="ranges" role="group" aria-label="Chart time range">
+                  <button type="button" data-days="7" aria-pressed="false">7D</button>
+                  <button type="button" data-days="30" aria-pressed="false">30D</button>
+                  <button type="button" data-days="90" aria-pressed="true">90D</button>
+                  <button type="button" data-days="all" aria-pressed="false">ALL</button>
+                </div>
+              </header>
+              <div id="chart" class="chart" tabindex="0" role="group" aria-label="Cumulative submissions. Use the arrow keys to inspect dates."></div>
+            </section>
+            <section class="panel activity-panel" aria-labelledby="activity-title">
+              <header class="panel-header"><div><h2 id="activity-title">Activity heatmap</h2><p>Daily job search activity</p></div><span class="panel-meta">LAST 26 WEEKS</span></header>
+              <div class="heatmap-scroll"><div class="heatmap-layout" id="heatmap"></div></div>
+              <footer class="heat-footer"><span id="activity-total"></span><span class="legend">Less <i></i><i></i><i></i><i></i><i></i> More</span></footer>
+            </section>
+          </div>
+          <div class="dashboard-side">
+            <section class="panel objective" aria-labelledby="objective-title">
+              <header class="panel-header"><div><h2 id="objective-title">Weekly objective</h2><p>30 Nov – 06 Dec</p></div><button class="icon-button" id="edit-goal" type="button" aria-label="Edit weekly target" title="Edit weekly target"><svg aria-hidden="true"><use href="#i-edit"/></svg></button></header>
+              <div id="goal-display" aria-live="polite"></div>
+            </section>
+            <section class="panel" aria-labelledby="actions-title">
+              <header class="panel-header"><div><h2 id="actions-title">Action center</h2><p>Upcoming tasks and events</p></div><span class="panel-meta" id="task-count"></span></header>
+              <div id="actions" class="panel-list"></div>
+            </section>
+            <section class="panel" aria-labelledby="milestones-title">
+              <header class="panel-header"><div><h2 id="milestones-title">Recent milestones</h2><p>Accomplishments along the way</p></div></header>
+              <ul id="milestones" class="panel-list"></ul>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <dialog id="goal-dialog">
+    <form method="dialog">
+      <h2>Edit weekly objective</h2>
+      <label for="weekly-target">Application target</label>
+      <input id="weekly-target" name="target" type="number" min="1" max="50" required>
+      <div class="dialog-actions"><button value="cancel" formnovalidate>Cancel</button><button class="primary-button" value="save">Save target</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
