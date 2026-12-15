@@ -161,7 +161,8 @@
     weeklyTarget: loadWeeklyTarget(),
     activeView: 'active', // 'active' | 'interviews' | 'closed' | 'all'
     searchTerm: '',
-    statusFilter: 'all'
+    statusFilter: 'all',
+    lastAddedId: null
   };
 
   function persistApplications() {
@@ -492,6 +493,314 @@
   }
 
   /* ========================================================================
+     5b. BEWERBUNGSWALD – PROZEDURALE TANNEN-HORIZONTLINIE IM SEITENKOPF
+     ======================================================================== */
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function createTreeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /** Gibt eine sanfte Hügellinie (y-Koordinate) für Ebene 0 (hinten), 1 (mitte) oder 2 (vorne) zurück. */
+  function getHillY(layer, x, width) {
+    const u = x / width;
+    if (layer === 0) {
+      return 154 - Math.sin(u * Math.PI * 1.45 + 0.35) * 8 - Math.cos(u * Math.PI * 3.1) * 3;
+    }
+    if (layer === 1) {
+      return 165 - Math.sin(u * Math.PI * 1.8 + 1.4) * 6.5 - Math.cos(u * Math.PI * 2.4 + 0.6) * 2.8;
+    }
+    return 175 - Math.sin(u * Math.PI * 1.3 + 2.5) * 5 - Math.cos(u * Math.PI * 2.9) * 2;
+  }
+
+  function buildHillPath(layer, width, height) {
+    const steps = 48;
+    const parts = [];
+    for (let i = 0; i <= steps; i++) {
+      const x = (i / steps) * width;
+      const y = getHillY(layer, x, width);
+      parts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`);
+    }
+    return `${parts.join(' ')} L ${width} ${height} L 0 ${height} Z`;
+  }
+
+  function getForestStageLabel(count) {
+    if (count === 0) return '0 BÄUME · LICHTUNG';
+    if (count === 1) return '1 BAUM · ERSTER SETZLING';
+    if (count <= 3) return `${count} BÄUME · ERSTE SETZLINGE`;
+    if (count <= 9) return `${count} BÄUME · JUNGWALD`;
+    if (count <= 24) return `${count} BÄUME · KLEINER WALD`;
+    if (count <= 49) return `${count} BÄUME · DICHTER WALD`;
+    return `${count} BÄUME · TIEFER FORST`;
+  }
+
+  function svgEl(tag, attrs = {}) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      node.setAttribute(k, String(v));
+    }
+    return node;
+  }
+
+  /**
+   * Zeichnet den prozeduralen, organischen Tannenwald im Seitenkopf.
+   * Jede Bewerbung pflanzt dauerhaft eine Tanne mit festem Platz;
+   * Gespräche & Zusagen erhalten ein dezentes Neon-Lime-Highlight.
+   */
+  function renderForest() {
+    const stage = byId('forest-stage');
+    const counter = byId('forest-counter');
+    if (!stage || !counter) return;
+
+    const width = 1220;
+    const height = 188;
+
+    // Chronologisch älteste zuerst, damit der Index jedes Baums stabil bleibt
+    const chronological = [...state.applications].sort((a, b) =>
+      (a.createdAt || a.appliedDate || '').localeCompare(b.createdAt || b.appliedDate || '')
+    );
+
+    counter.textContent = getForestStageLabel(chronological.length);
+
+    const svg = svgEl('svg', {
+      class: 'forest-svg',
+      viewBox: `0 0 ${width} ${height}`,
+      preserveAspectRatio: 'xMidYMax slice',
+      role: 'img',
+      'aria-label': `Bewerbungswald mit ${chronological.length} Bäumen`
+    });
+
+    // Zarte Nachthimmel-Punkte (ruhige Atmosphäre auch bei leerer Lichtung)
+    const skyGroup = svgEl('g', { 'aria-hidden': 'true' });
+    const starCoords = [
+      [140, 26, 1.1], [312, 42, 0.9], [495, 22, 1.2], [678, 36, 1.0],
+      [812, 24, 1.1], [944, 48, 0.9], [1085, 30, 1.1], [584, 58, 0.8]
+    ];
+    for (const [sx, sy, sr] of starCoords) {
+      skyGroup.append(svgEl('circle', { cx: sx, cy: sy, r: sr, fill: 'rgba(238, 239, 233, 0.14)' }));
+    }
+    svg.append(skyGroup);
+
+    // 3 Tiefenebenen für Hügel + Bäume
+    const layerGroups = [
+      svgEl('g', { class: 'forest-layer-back' }),
+      svgEl('g', { class: 'forest-layer-mid' }),
+      svgEl('g', { class: 'forest-layer-front' })
+    ];
+
+    // Hügelsilhouetten je Ebene
+    layerGroups[0].append(svgEl('path', { d: buildHillPath(0, width, height), fill: '#121610' }));
+    layerGroups[1].append(svgEl('path', { d: buildHillPath(1, width, height), fill: '#161b12' }));
+    layerGroups[2].append(svgEl('path', { d: buildHillPath(2, width, height), fill: '#0e110c' }));
+
+    // Feine Horizont-Kontur auf dem vordersten Hügel
+    const ridgeSteps = [];
+    for (let i = 0; i <= 48; i++) {
+      const rx = (i / 48) * width;
+      const ry = getHillY(2, rx, width);
+      ridgeSteps.push(`${i === 0 ? 'M' : 'L'} ${rx.toFixed(1)} ${ry.toFixed(1)}`);
+    }
+    layerGroups[2].append(
+      svgEl('path', { d: ridgeSteps.join(' '), fill: 'none', stroke: '#232b1c', 'stroke-width': '1' })
+    );
+
+    // Farbpaletten pro Tiefenebene (exakte Career-Journey-Oliv/Moos-Töne)
+    const palettes = [
+      { left: '#233018', right: '#2c3d1e', trunk: '#181d14' }, // hinten
+      { left: '#344920', right: '#445f29', trunk: '#1c2116' }, // mitte
+      { left: '#4a6829', right: '#608633', trunk: '#21261a' }  // vorne
+    ];
+
+    // Bäume deterministisch erzeugen und innerhalb ihrer Ebene nach Y sortieren
+    const treesByLayer = [[], [], []];
+
+    chronological.forEach((app, index) => {
+      const seed = hashString(`${app.id}|${app.company}`);
+      const rng = createTreeRng(seed);
+
+      // Goldener Schnitt + organischer Versatz sorgt für natürliche Grüppchen & gleichmäßige Füllung
+      const goldenPos = (index * 0.61803398875 + 0.56) % 1;
+      const jitter = (rng() - 0.5) * 0.085;
+      const clampedU = Math.max(0.03, Math.min(0.97, goldenPos + jitter));
+      const x = clampedU * width;
+
+      const layerRoll = rng();
+      const layer = layerRoll < 0.34 ? 0 : layerRoll < 0.68 ? 1 : 2;
+      const baseY = getHillY(layer, x, width) + 2 + rng() * 5;
+
+      const isSapling = app.status === 'Gespeichert';
+      const isHighlight = HIGHLIGHT_STATUSES.has(app.status);
+      const baseHeights = [28, 37, 46];
+      const treeHeight = (baseHeights[layer] + rng() * 13) * (isSapling ? 0.68 : 1);
+      const crownWidth = treeHeight * (0.44 + rng() * 0.14);
+      const leanDeg = (rng() - 0.5) * 4.8;
+
+      treesByLayer[layer].push({
+        app,
+        x,
+        baseY,
+        layer,
+        treeHeight,
+        crownWidth,
+        leanDeg,
+        isSapling,
+        isHighlight
+      });
+    });
+
+    treesByLayer.forEach((trees, layer) => {
+      trees.sort((a, b) => a.baseY - b.baseY);
+      const palette = palettes[layer];
+
+      for (const t of trees) {
+        const isNew = state.lastAddedId && t.app.id === state.lastAddedId;
+        const treeG = svgEl('g', {
+          class: `forest-tree${t.isHighlight ? ' forest-tree--highlight' : ''}${isNew ? ' forest-tree--new' : ''}`,
+          transform: `translate(${t.x.toFixed(1)}, ${t.baseY.toFixed(1)})`,
+          tabindex: '0',
+          role: 'button',
+          'aria-label': `${t.app.company}, ${t.app.role}, Status ${t.app.status}`
+        });
+
+        const bodyG = svgEl('g', {
+          class: 'tree-body',
+          transform: `rotate(${t.leanDeg.toFixed(2)})`
+        });
+
+        // Unsichtbare komfortable Hover-Fläche
+        bodyG.append(
+          svgEl('rect', {
+            x: (-t.crownWidth * 0.65).toFixed(1),
+            y: (-t.treeHeight - 6).toFixed(1),
+            width: (t.crownWidth * 1.3).toFixed(1),
+            height: (t.treeHeight + 8).toFixed(1),
+            fill: 'transparent'
+          })
+        );
+
+        // Schlanker Stamm
+        const trunkW = Math.max(1.8, t.crownWidth * 0.13);
+        const trunkH = t.treeHeight * 0.22;
+        bodyG.append(
+          svgEl('rect', {
+            x: (-trunkW / 2).toFixed(1),
+            y: (-trunkH).toFixed(1),
+            width: trunkW.toFixed(1),
+            height: (trunkH + 2).toFixed(1),
+            fill: palette.trunk
+          })
+        );
+
+        // Geschichtete Tannen-Etagen (2 Etagen für Setzling, 3 für ausgewachsene Tanne)
+        const tiers = t.isSapling
+          ? [
+              { bottom: trunkH * 0.85, top: t.treeHeight * 0.64, halfW: t.crownWidth * 0.5 },
+              { bottom: t.treeHeight * 0.44, top: t.treeHeight, halfW: t.crownWidth * 0.34 }
+            ]
+          : [
+              { bottom: trunkH * 0.8, top: t.treeHeight * 0.5, halfW: t.crownWidth * 0.54 },
+              { bottom: t.treeHeight * 0.34, top: t.treeHeight * 0.78, halfW: t.crownWidth * 0.43 },
+              { bottom: t.treeHeight * 0.62, top: t.treeHeight, halfW: t.crownWidth * 0.29 }
+            ];
+
+        tiers.forEach((tier) => {
+          // Linke Schattenseite der Tannen-Etage
+          bodyG.append(
+            svgEl('polygon', {
+              points: `0,${(-tier.top).toFixed(1)} ${(-tier.halfW).toFixed(1)},${(-tier.bottom).toFixed(1)} 0,${(-tier.bottom).toFixed(1)}`,
+              fill: palette.left
+            })
+          );
+          // Rechte Lichtseite der Tannen-Etage
+          bodyG.append(
+            svgEl('polygon', {
+              points: `0,${(-tier.top).toFixed(1)} 0,${(-tier.bottom).toFixed(1)} ${tier.halfW.toFixed(1)},${(-tier.bottom).toFixed(1)}`,
+              fill: palette.right
+            })
+          );
+        });
+
+        // Dezenter leuchtender Neon-Lime-Lichtpunkt oben auf der Baumspitze (Gespräche & Zusagen)
+        if (t.isHighlight) {
+          const tipY = (-t.treeHeight - 2.2).toFixed(1);
+          bodyG.append(
+            svgEl('circle', {
+              cx: '0',
+              cy: tipY,
+              r: layer === 2 ? '5' : '4.2',
+              fill: 'rgba(196, 247, 91, 0.2)'
+            })
+          );
+          bodyG.append(
+            svgEl('circle', {
+              cx: '0',
+              cy: tipY,
+              r: layer === 2 ? '2.2' : '1.8',
+              fill: '#c4f75b'
+            })
+          );
+        }
+
+        treeG.append(bodyG);
+
+        // Hover- & Fokus-Tooltip + Klick zum Bearbeiten
+        const appliedObj = parseDateKey(t.app.appliedDate);
+        const dateText = appliedObj ? fmtShortDateYear.format(appliedObj) : '';
+        const lines = [`${t.app.company} · ${t.app.role}`, `${t.app.status}${dateText ? ` · ${dateText}` : ''}`];
+        if (t.app.interviewDate) {
+          const intObj = parseDateKey(t.app.interviewDate);
+          if (intObj) lines.push(`Gespräch: ${fmtShortDate.format(intObj)}`);
+        }
+        const tooltipText = lines.join('\n');
+
+        const inspectTree = () => {
+          const rect = treeG.getBoundingClientRect();
+          showTooltip(tooltipText, rect.left + rect.width / 2, rect.top);
+        };
+
+        treeG.addEventListener('pointerenter', inspectTree);
+        treeG.addEventListener('pointerleave', hideTooltip);
+        treeG.addEventListener('focus', inspectTree);
+        treeG.addEventListener('blur', hideTooltip);
+        treeG.addEventListener('click', () => {
+          hideTooltip();
+          openApplicationDialog(t.app);
+        });
+        treeG.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            hideTooltip();
+            openApplicationDialog(t.app);
+          }
+        });
+
+        layerGroups[layer].append(treeG);
+      }
+    });
+
+    svg.append(layerGroups[0], layerGroups[1], layerGroups[2]);
+    stage.innerHTML = '';
+    stage.append(svg);
+    state.lastAddedId = null;
+  }
+
+  /* ========================================================================
      6. BEWERBUNGSLISTE, FILTER & INLINE-AKTIONEN
      ======================================================================== */
 
@@ -798,8 +1107,10 @@
           : item
       );
     } else {
+      const newId = createId();
+      state.lastAddedId = newId;
       state.applications.unshift({
-        id: createId(),
+        id: newId,
         company,
         role,
         status,
@@ -1097,6 +1408,7 @@
      ======================================================================== */
 
   function renderAll() {
+    renderForest();
     renderMetrics();
     renderGoal();
     renderHeatmap();

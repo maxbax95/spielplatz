@@ -38,16 +38,22 @@
     </header>
 
     <main>
-      <!-- Seitenkopf mit direkter Hauptaktion -->
-      <header class="page-header">
-        <div>
-          <h1>Übersicht</h1>
-          <p>Dein Einsatz, deine aktiven Chancen und dein Fortschritt – ruhig und klar im Blick.</p>
+      <!-- Seitenkopf mit dezenter, interaktiver Wald-Horizontlinie -->
+      <header class="page-header page-header--forest">
+        <div class="forest-layer" id="forest-stage" aria-label="Dein wachsender Bewerbungswald"></div>
+        <div class="page-header-content">
+          <div class="page-header-text">
+            <h1>Übersicht</h1>
+            <p>Dein Einsatz, deine aktiven Chancen und dein Fortschritt – ruhig und klar im Blick.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="primary-button" id="open-new-application" type="button">
+              <svg aria-hidden="true"><use href="#i-plus"/></svg>
+              Neue Bewerbung
+            </button>
+            <span class="forest-counter" id="forest-counter" aria-live="polite">0 BÄUME · LICHTUNG</span>
+          </div>
         </div>
-        <button class="primary-button" id="open-new-application" type="button">
-          <svg aria-hidden="true"><use href="#i-plus"/></svg>
-          Neue Bewerbung
-        </button>
       </header>
 
       <!-- 4 motivierende Kennzahlen (Fokus auf Einsatz & Chancen) -->
