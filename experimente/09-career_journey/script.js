@@ -13,7 +13,8 @@
   const STORAGE_KEYS = {
     applications: 'careerJourney.applications',
     activities: 'careerJourney.activities',
-    weeklyTarget: 'careerJourney.weeklyTarget'
+    weeklyTarget: 'careerJourney.weeklyTarget',
+    firstUsedDate: 'careerJourney.firstUsedDate'
   };
 
   const STATUS_OPTIONS = [
@@ -54,6 +55,7 @@
     year: 'numeric'
   });
   const fmtMonth = new Intl.DateTimeFormat('de-DE', { month: 'short' });
+  const fmtWeekdayShort = new Intl.DateTimeFormat('de-DE', { weekday: 'short' });
 
   const byId = (id) => document.getElementById(id);
   const pad = (value) => String(value).padStart(2, '0');
@@ -87,7 +89,6 @@
   const weekEndDate = addDays(weekStartDate, 6);
   const weekStartKey = toDateKey(weekStartDate);
   const weekEndKey = toDateKey(weekEndDate);
-  const heatStartDate = addDays(weekStartDate, -25 * 7);
 
   /* ========================================================================
      2. PERSISTENZ & ANWENDUNGSZUSTAND
@@ -155,10 +156,23 @@
     return Number.isInteger(raw) && raw >= 1 && raw <= 50 ? raw : 5;
   }
 
+  function loadFirstUsedDate() {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEYS.firstUsedDate);
+      if (stored && parseDateKey(stored)) return stored;
+      localStorage.setItem(STORAGE_KEYS.firstUsedDate, todayKey);
+      return todayKey;
+    } catch {
+      return todayKey;
+    }
+  }
+
   const state = {
     applications: loadJson(STORAGE_KEYS.applications, []),
     manualActivities: loadJson(STORAGE_KEYS.activities, []),
     weeklyTarget: loadWeeklyTarget(),
+    firstUsedDate: loadFirstUsedDate(),
+    heatmapModeOverride: null, // null = automatisch nach Nutzungsdauer ('14d' | '4w' | '13w' | '27w')
     activeView: 'active', // 'active' | 'interviews' | 'closed' | 'all'
     searchTerm: '',
     statusFilter: 'all',
@@ -369,8 +383,76 @@
   }
 
   /* ========================================================================
-     5. TOOLTIP & AKTIVITÄTS-HEATMAP (26 WOCHEN)
+     5. TOOLTIP & DYNAMISCHE AKTIVITÄTS-ANSICHT (14T / 4W / 13W / 27W)
      ======================================================================== */
+
+  const HEATMAP_STAGES = {
+    '14d': {
+      title: 'Heatmap',
+      subtitle: 'Tagesübersicht der letzten 14 Tage',
+      footerPeriod: 'in den letzten 14 Tagen'
+    },
+    '4w': {
+      title: 'Heatmap',
+      subtitle: '4-Wochen-Ansicht · Kontinuität im ersten Monat',
+      weeks: 4,
+      footerPeriod: 'in den letzten 4 Wochen'
+    },
+    '13w': {
+      title: 'Heatmap',
+      subtitle: '13-Wochen-Ansicht · Dein Quartals-Überblick',
+      weeks: 13,
+      footerPeriod: 'in den letzten 13 Wochen'
+    },
+    '27w': {
+      title: 'Heatmap',
+      subtitle: '27-Wochen-Ansicht · Dein Halbjahres-Überblick',
+      weeks: 27,
+      footerPeriod: 'in den letzten 27 Wochen'
+    }
+  };
+
+  /**
+   * Ermittelt die Nutzungsdauer in Tagen anhand des frühesten Datums
+   * (erster Besuch oder älteste erfasste Bewerbung / Aktivität).
+   */
+  function getUsageDays() {
+    const candidateKeys = [state.firstUsedDate];
+    for (const app of state.applications) {
+      if (app.appliedDate && app.appliedDate <= todayKey) {
+        candidateKeys.push(app.appliedDate);
+      }
+    }
+    for (const act of state.manualActivities) {
+      if (act.date && act.date <= todayKey) {
+        candidateKeys.push(act.date);
+      }
+    }
+
+    let earliest = todayDate;
+    for (const key of candidateKeys) {
+      const parsed = parseDateKey(key);
+      if (parsed && parsed < earliest) {
+        earliest = parsed;
+      }
+    }
+
+    const diffDays = Math.round((todayDate - earliest) / DAY_MS) + 1;
+    return Math.max(1, diffDays);
+  }
+
+  /** Automatische Darstellungsstufe abhängig von der Nutzungsdauer. */
+  function getAutoHeatmapMode() {
+    const days = getUsageDays();
+    if (days <= 14) return '14d'; // Erste 14 Tage: Tagesübersicht
+    if (days <= 28) return '4w';  // 2 bis 4 Wochen: 4-Wochen-Heatmap
+    if (days <= 90) return '13w'; // 1 bis 3 Monate: 13-Wochen-Heatmap
+    return '27w';                 // Ab 3 Monaten: 27-Wochen-Heatmap
+  }
+
+  function getActiveHeatmapMode() {
+    return state.heatmapModeOverride || getAutoHeatmapMode();
+  }
 
   const tooltip = document.createElement('div');
   tooltip.className = 'tooltip';
@@ -392,12 +474,97 @@
 
   window.addEventListener('scroll', hideTooltip, { passive: true, capture: true });
 
-  function renderHeatmap() {
-    const heatmap = byId('heatmap');
-    heatmap.innerHTML = '';
-    hideTooltip();
+  function buildDayTooltip(cellDate, entries) {
+    const countWord = entries.length === 1 ? 'Aktivität' : 'Aktivitäten';
+    const heading = `${fmtFullDate.format(cellDate)} · ${entries.length} ${countWord}`;
+    return {
+      content: entries.length > 0 ? [heading, ...entries.map((e) => `• ${e}`)].join('\n') : heading,
+      ariaLabel: [heading, ...entries].join('. ')
+    };
+  }
 
-    const activityMap = buildActivityMap();
+  function attachHeatmapTooltip(el, content, cellKey) {
+    const inspect = () => {
+      const bounds = el.getBoundingClientRect();
+      showTooltip(content, bounds.left + bounds.width / 2, bounds.top);
+    };
+    el.addEventListener('focus', inspect);
+    el.addEventListener('blur', hideTooltip);
+    el.addEventListener('pointerenter', inspect);
+    el.addEventListener('pointerleave', hideTooltip);
+    el.addEventListener('click', () => {
+      hideTooltip();
+      openDayActivitiesDialog(cellKey);
+    });
+  }
+
+  /** Stufe 1 (erste 14 Tage): Kacheln als übersichtliche 14-Tage-Tagesübersicht. */
+  function renderDailyOverview(container, activityMap) {
+    container.className = 'heatmap-layout heatmap-layout--daily';
+    container.style.removeProperty('--heat-weeks');
+
+    let total = 0;
+    const buttons = [];
+
+    for (let offset = 13; offset >= 0; offset--) {
+      const cellDate = addDays(todayDate, -offset);
+      const cellKey = toDateKey(cellDate);
+      const entries = activityMap.get(cellKey) ?? [];
+      total += entries.length;
+
+      const isToday = cellKey === todayKey;
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = `day-tile${isToday ? ' day-tile--today' : ''}`;
+      tile.dataset.level = String(Math.min(entries.length, 4));
+      tile.tabIndex = isToday ? 0 : -1;
+
+      const { content, ariaLabel } = buildDayTooltip(cellDate, entries);
+      tile.setAttribute('aria-label', ariaLabel);
+
+      const weekday = fmtWeekdayShort.format(cellDate).replace('.', '');
+      const dateStr = fmtShortDate.format(cellDate);
+      tile.innerHTML = `
+        <span class="day-tile__top">
+          <span>${isToday ? 'Heute' : escapeHtml(weekday)}</span>
+          ${isToday ? '<i class="day-tile__today-dot" aria-hidden="true"></i>' : ''}
+        </span>
+        <strong class="day-tile__count">${entries.length}</strong>
+        <span class="day-tile__date">${escapeHtml(dateStr)}</span>
+      `;
+
+      attachHeatmapTooltip(tile, content, cellKey);
+      container.append(tile);
+      buttons.push(tile);
+    }
+
+    if (buttons.length > 0) {
+      let tabStop = buttons[buttons.length - 1];
+      container.onfocusin = (event) => {
+        if (!event.target.matches('.day-tile')) return;
+        tabStop.tabIndex = -1;
+        tabStop = event.target;
+        tabStop.tabIndex = 0;
+      };
+      container.onkeydown = (event) => {
+        const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+        if (delta === undefined) return;
+        event.preventDefault();
+        const index = buttons.indexOf(event.target) + delta;
+        buttons[Math.max(0, Math.min(index, buttons.length - 1))].focus();
+      };
+    }
+
+    return total;
+  }
+
+  /** Stufen 2–4 (4, 13 oder 27 Wochen): Klassische Wochen-Heatmap. */
+  function renderWeeklyHeatmap(container, activityMap, mode, weeksCount) {
+    container.className = `heatmap-layout heatmap-layout--grid heatmap-layout--${mode}`;
+    container.style.setProperty('--heat-weeks', String(weeksCount));
+
+    const startMonday = addDays(weekStartDate, -(weeksCount - 1) * 7);
+
     const months = document.createElement('div');
     months.className = 'heat-months';
 
@@ -413,24 +580,33 @@
     let total = 0;
     const buttons = [];
 
-    for (let week = 0; week < 26; week++) {
-      const monday = addDays(heatStartDate, week * 7);
-      const midWeek = addDays(monday, 3);
-      const labelDate = midWeek > todayDate ? todayDate : midWeek;
-      const monthLabel = fmtMonth.format(labelDate).replace('.', '');
+    for (let week = 0; week < weeksCount; week++) {
+      const monday = addDays(startMonday, week * 7);
 
-      if (monthLabel !== previousMonth) {
-        previousMonth = monthLabel;
-        // Wenn Woche 0 nur ein 1-Wochen-Rest des Vormonats ist, Label auslassen, damit keine 2. Zeile entsteht
-        const nextMidWeek = addDays(monday, 10);
-        const nextMonthLabel = fmtMonth.format(nextMidWeek > todayDate ? todayDate : nextMidWeek).replace('.', '');
-        const isCrampedFirstWeek = week === 0 && nextMonthLabel !== monthLabel;
-        if (!isCrampedFirstWeek) {
-          const span = document.createElement('span');
-          span.textContent = monthLabel;
-          span.style.gridColumn = `${week + 1} / span ${Math.min(2, 26 - week)}`;
-          span.style.gridRow = '1';
-          months.append(span);
+      if (weeksCount <= 4) {
+        // Bei 4 Wochen jede Woche direkt mit Startdatum beschriften
+        const span = document.createElement('span');
+        span.textContent = fmtShortDate.format(monday);
+        span.style.gridColumn = String(week + 1);
+        span.style.gridRow = '1';
+        months.append(span);
+      } else {
+        const midWeek = addDays(monday, 3);
+        const labelDate = midWeek > todayDate ? todayDate : midWeek;
+        const monthLabel = fmtMonth.format(labelDate).replace('.', '');
+
+        if (monthLabel !== previousMonth) {
+          previousMonth = monthLabel;
+          const nextMidWeek = addDays(monday, 10);
+          const nextMonthLabel = fmtMonth.format(nextMidWeek > todayDate ? todayDate : nextMidWeek).replace('.', '');
+          const isCrampedFirstWeek = week === 0 && nextMonthLabel !== monthLabel;
+          if (!isCrampedFirstWeek) {
+            const span = document.createElement('span');
+            span.textContent = monthLabel;
+            span.style.gridColumn = `${week + 1} / span ${Math.min(2, weeksCount - week)}`;
+            span.style.gridRow = '1';
+            months.append(span);
+          }
         }
       }
 
@@ -439,7 +615,7 @@
         const cellKey = toDateKey(cellDate);
         const cell = document.createElement('button');
         cell.type = 'button';
-        cell.className = 'heat-cell';
+        cell.className = `heat-cell${cellKey === todayKey ? ' heat-cell--today' : ''}`;
         cell.disabled = cellDate > todayDate;
         cell.tabIndex = -1;
         cells.append(cell);
@@ -450,21 +626,9 @@
         total += entries.length;
         cell.dataset.level = String(Math.min(entries.length, 4));
 
-        const countWord = entries.length === 1 ? 'Aktivität' : 'Aktivitäten';
-        const heading = `${fmtFullDate.format(cellDate)} · ${entries.length} ${countWord}`;
-        const content = entries.length > 0 ? [heading, ...entries.map((e) => `• ${e}`)].join('\n') : heading;
-        cell.setAttribute('aria-label', [heading, ...entries].join('. '));
-
-        const inspect = () => {
-          const bounds = cell.getBoundingClientRect();
-          showTooltip(content, bounds.left + bounds.width / 2, bounds.top);
-        };
-
-        cell.addEventListener('focus', inspect);
-        cell.addEventListener('blur', hideTooltip);
-        cell.addEventListener('pointerenter', inspect);
-        cell.addEventListener('pointerleave', hideTooltip);
-        cell.addEventListener('click', inspect);
+        const { content, ariaLabel } = buildDayTooltip(cellDate, entries);
+        cell.setAttribute('aria-label', ariaLabel);
+        attachHeatmapTooltip(cell, content, cellKey);
         buttons.push(cell);
       }
     }
@@ -472,24 +636,53 @@
     if (buttons.length > 0) {
       let tabStop = buttons[buttons.length - 1];
       tabStop.tabIndex = 0;
-      cells.addEventListener('focusin', (event) => {
+      container.onfocusin = (event) => {
         if (!event.target.matches('.heat-cell')) return;
         tabStop.tabIndex = -1;
         tabStop = event.target;
         tabStop.tabIndex = 0;
-      });
-      cells.addEventListener('keydown', (event) => {
+      };
+      container.onkeydown = (event) => {
         const delta = { ArrowRight: 7, ArrowLeft: -7, ArrowUp: -1, ArrowDown: 1 }[event.key];
         if (delta === undefined) return;
         event.preventDefault();
         const index = buttons.indexOf(event.target) + delta;
         buttons[Math.max(0, Math.min(index, buttons.length - 1))].focus();
-      });
+      };
     }
 
-    heatmap.append(months, weekdays, cells);
+    container.append(months, weekdays, cells);
+    return total;
+  }
+
+  function renderHeatmap() {
+    const heatmap = byId('heatmap');
+    heatmap.innerHTML = '';
+    heatmap.onfocusin = null;
+    heatmap.onkeydown = null;
+    hideTooltip();
+
+    const mode = getActiveHeatmapMode();
+    const stageConfig = HEATMAP_STAGES[mode];
+    const activityMap = buildActivityMap();
+
+    byId('activity-title').textContent = stageConfig.title;
+    byId('activity-subtitle').textContent = stageConfig.subtitle;
+
+    // Aktiven Zeitraum-Button synchronisieren
+    for (const btn of byId('heatmap-ranges').querySelectorAll('button[data-span]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.span === mode));
+    }
+
+    const total =
+      mode === '14d'
+        ? renderDailyOverview(heatmap, activityMap)
+        : renderWeeklyHeatmap(heatmap, activityMap, mode, stageConfig.weeks);
+
     byId('activity-total').textContent =
-      total === 1 ? '1 Aktivität in den letzten 26 Wochen' : `${total} Aktivitäten in den letzten 26 Wochen`;
+      total === 1
+        ? `1 Aktivität ${stageConfig.footerPeriod}`
+        : `${total} Aktivitäten ${stageConfig.footerPeriod}`;
   }
 
   /* ========================================================================
@@ -1018,11 +1211,12 @@
     );
     persistApplications();
 
-    // Fortschritt im Status automatisch als Aktivität in der Heatmap festhalten
+    // Fortschritt im Status automatisch mit Verknüpfung zur Bewerbung festhalten
     if (HIGHLIGHT_STATUSES.has(newStatus)) {
       state.manualActivities.push({
         id: createId(),
         date: todayKey,
+        applicationId: existing.id,
         text: `Status aktualisiert (${existing.company}): ${newStatus}`
       });
       persistActivities();
@@ -1038,7 +1232,7 @@
     const confirmed = await openConfirmDialog({
       title: 'Bewerbung löschen?',
       message: `Möchtest du die Bewerbung bei „${targetApp.company}“ (${targetApp.role}) wirklich entfernen?`,
-      note: 'Der Eintrag wird dauerhaft aus deinem lokalen Speicher entfernt.',
+      note: 'Der Eintrag und zugehörige Status-Aktivitäten werden dauerhaft aus deinem lokalen Speicher entfernt.',
       confirmLabel: 'Löschen',
       tone: 'danger'
     });
@@ -1046,6 +1240,17 @@
 
     state.applications = state.applications.filter((item) => item.id !== id);
     persistApplications();
+
+    // Verknüpfte Status-Aktivitäten (sowie ältere unverknüpfte gleichen Firmennamens) sauber mitentfernen
+    const legacyPrefix = `Status aktualisiert (${targetApp.company}): `;
+    const prevActCount = state.manualActivities.length;
+    state.manualActivities = state.manualActivities.filter(
+      (act) => act.applicationId !== id && !(!act.applicationId && typeof act.text === 'string' && act.text.startsWith(legacyPrefix))
+    );
+    if (state.manualActivities.length !== prevActCount) {
+      persistActivities();
+    }
+
     renderAll();
   }
 
@@ -1159,12 +1364,14 @@
   const activityTextInput = byId('activity-text');
   const activityDateInput = byId('activity-date');
 
-  byId('open-activity-dialog').addEventListener('click', () => {
+  function openNewActivityDialog(defaultDateKey = todayKey) {
     activityForm.reset();
-    activityDateInput.value = todayKey;
+    activityDateInput.value = defaultDateKey || todayKey;
     activityDialog.showModal();
     activityTextInput.focus();
-  });
+  }
+
+  byId('open-activity-dialog').addEventListener('click', () => openNewActivityDialog(todayKey));
 
   byId('cancel-activity-dialog').addEventListener('click', () => activityDialog.close());
 
@@ -1191,6 +1398,108 @@
     renderHeatmap();
   });
 
+  // Tages-Aktivitäten-Modal (per Klick auf einen Tag in der Heatmap: einsehen & einzeln löschen)
+  const dayDialog = byId('day-activities-dialog');
+  const dayDialogTitle = byId('day-dialog-title');
+  const dayDialogSubtitle = byId('day-dialog-subtitle');
+  const dayActivitiesList = byId('day-activities-list');
+  const dayActivitiesEmpty = byId('day-activities-empty');
+  let activeDayDialogKey = todayKey;
+
+  function renderDayActivitiesList(dateKey) {
+    const parsed = parseDateKey(dateKey);
+    dayDialogTitle.textContent = parsed ? fmtFullDate.format(parsed) : dateKey;
+
+    const manualForDay = state.manualActivities.filter((act) => act.date === dateKey);
+    const appEntriesForDay = [];
+    for (const app of state.applications) {
+      if (app.appliedDate === dateKey) {
+        appEntriesForDay.push({
+          app,
+          text: app.status === 'Gespeichert' ? `Stelle gemerkt: ${app.company}` : `Beworben bei ${app.company} (${app.role})`
+        });
+      }
+      if (app.interviewDate === dateKey && app.interviewDate <= todayKey) {
+        appEntriesForDay.push({
+          app,
+          text: `Gespräch mit ${app.company}`
+        });
+      }
+    }
+
+    const totalCount = manualForDay.length + appEntriesForDay.length;
+    dayDialogSubtitle.textContent =
+      totalCount === 1 ? '1 erfasste Aktivität an diesem Tag' : `${totalCount} erfasste Aktivitäten an diesem Tag`;
+
+    dayActivitiesList.innerHTML = '';
+    dayActivitiesEmpty.hidden = totalCount > 0;
+
+    for (const act of manualForDay) {
+      const li = document.createElement('li');
+      li.className = 'day-activity-item';
+
+      const info = document.createElement('div');
+      info.innerHTML = `
+        <span class="day-activity-text">${escapeHtml(act.text)}</span>
+        <span class="day-activity-tag">${act.applicationId ? 'Status-Aktivität' : 'Manuelle Aktivität'}</span>
+      `;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'icon-button';
+      removeBtn.setAttribute('aria-label', `Aktivität „${act.text}“ löschen`);
+      removeBtn.title = 'Aktivität löschen';
+      removeBtn.innerHTML = '<svg aria-hidden="true"><use href="#i-trash"/></svg>';
+      removeBtn.addEventListener('click', () => {
+        state.manualActivities = state.manualActivities.filter((item) => item.id !== act.id);
+        persistActivities();
+        renderHeatmap();
+        renderDayActivitiesList(dateKey);
+      });
+
+      li.append(info, removeBtn);
+      dayActivitiesList.append(li);
+    }
+
+    for (const entry of appEntriesForDay) {
+      const li = document.createElement('li');
+      li.className = 'day-activity-item';
+
+      const info = document.createElement('div');
+      info.innerHTML = `
+        <span class="day-activity-text">${escapeHtml(entry.text)}</span>
+        <span class="day-activity-tag">Verknüpft mit Bewerbung</span>
+      `;
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'icon-button';
+      openBtn.setAttribute('aria-label', `${entry.app.company} öffnen`);
+      openBtn.title = 'Bewerbung bearbeiten';
+      openBtn.innerHTML = '<svg aria-hidden="true"><use href="#i-edit"/></svg>';
+      openBtn.addEventListener('click', () => {
+        dayDialog.close();
+        openApplicationDialog(entry.app);
+      });
+
+      li.append(info, openBtn);
+      dayActivitiesList.append(li);
+    }
+  }
+
+  function openDayActivitiesDialog(dateKey) {
+    activeDayDialogKey = dateKey;
+    renderDayActivitiesList(dateKey);
+    dayDialog.showModal();
+  }
+
+  byId('close-day-dialog').addEventListener('click', () => dayDialog.close());
+  byId('day-done-btn').addEventListener('click', () => dayDialog.close());
+  byId('day-add-activity-btn').addEventListener('click', () => {
+    dayDialog.close();
+    openNewActivityDialog(activeDayDialogKey);
+  });
+
   /* ========================================================================
      8. FILTER-, SUCH- & EMPTY-STATE-STEUERUNG
      ======================================================================== */
@@ -1202,6 +1511,15 @@
     }
     renderApplications();
   }
+
+  byId('heatmap-ranges').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-span]');
+    if (!btn) return;
+    const chosen = btn.dataset.span;
+    if (!HEATMAP_STAGES[chosen]) return;
+    state.heatmapModeOverride = chosen === getAutoHeatmapMode() ? null : chosen;
+    renderHeatmap();
+  });
 
   byId('view-tabs').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-view]');
@@ -1294,7 +1612,7 @@
   });
 
   // Backdrop-Klick schließt Modals angenehm
-  for (const dlg of [appDialog, goalDialog, activityDialog, confirmDialog]) {
+  for (const dlg of [appDialog, goalDialog, activityDialog, dayDialog, confirmDialog]) {
     dlg.addEventListener('click', (event) => {
       if (event.target === dlg) dlg.close('cancel');
     });
@@ -1308,6 +1626,7 @@
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
+      firstUsedDate: state.firstUsedDate,
       weeklyTarget: state.weeklyTarget,
       applications: state.applications,
       manualActivities: state.manualActivities
@@ -1372,6 +1691,7 @@
               .map((act) => ({
                 id: act.id || createId(),
                 date: parseDateKey(act.date) ? act.date : todayKey,
+                ...(act.applicationId ? { applicationId: String(act.applicationId) } : {}),
                 text: String(act.text || '').trim()
               }))
               .filter((act) => act.text)
@@ -1380,6 +1700,15 @@
         const importedTarget = Number(parsed.weeklyTarget);
         if (Number.isInteger(importedTarget) && importedTarget >= 1 && importedTarget <= 50) {
           state.weeklyTarget = importedTarget;
+        }
+
+        if (parsed.firstUsedDate && parseDateKey(parsed.firstUsedDate)) {
+          state.firstUsedDate = parsed.firstUsedDate;
+          try {
+            localStorage.setItem(STORAGE_KEYS.firstUsedDate, state.firstUsedDate);
+          } catch {
+            // Ignorieren
+          }
         }
 
         persistApplications();

@@ -477,24 +477,143 @@ h2 {
   white-space: nowrap;
 }
 
-/* Heatmap */
+/* Dynamische Aktivitätsansicht (14T Tagesübersicht + 4W / 13W / 27W Heatmap) */
+.ranges--compact button {
+  padding: 5px 8px;
+  font-size: 10.5px;
+}
+
 .heatmap-scroll {
   overflow-x: auto;
   padding: 14px 16px 10px;
 }
 
-.heatmap-layout {
-  min-width: 420px;
+/* 14-Tage-Tagesübersicht (erste 2 Wochen) */
+.heatmap-layout--daily {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.day-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 76px;
+  padding: 8px 9px;
+  border: 1px solid var(--border);
+  background: #141612;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.day-tile:hover,
+.day-tile:focus-visible {
+  border-color: var(--text);
+}
+
+.day-tile--today {
+  border-color: var(--accent-border);
+}
+
+.day-tile[data-level="1"] {
+  background: #1d2815;
+  border-color: #2f4220;
+}
+
+.day-tile[data-level="2"] {
+  background: #28381b;
+  border-color: #415c27;
+}
+
+.day-tile[data-level="3"] {
+  background: #364d21;
+  border-color: #5d8031;
+}
+
+.day-tile[data-level="4"] {
+  background: #446326;
+  border-color: var(--accent);
+}
+
+.day-tile__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font: 10px var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.day-tile--today .day-tile__top {
+  color: var(--accent);
+}
+
+.day-tile__today-dot {
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+}
+
+.day-tile__count {
+  font: 500 20px/1 var(--mono);
+  letter-spacing: -0.04em;
+  color: var(--muted);
+}
+
+.day-tile[data-level="1"] .day-tile__count,
+.day-tile[data-level="2"] .day-tile__count {
+  color: var(--text);
+}
+
+.day-tile[data-level="3"] .day-tile__count,
+.day-tile[data-level="4"] .day-tile__count {
+  color: var(--accent);
+}
+
+.day-tile__date {
+  font: 10.5px var(--mono);
+  color: var(--secondary);
+}
+
+/* Wochen-Heatmaps (4W, 13W, 27W) */
+.heatmap-layout--grid {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);
   gap: 6px;
 }
 
+.heatmap-layout--4w {
+  min-width: 240px;
+}
+
+.heatmap-layout--13w {
+  min-width: 310px;
+}
+
+.heatmap-layout--27w {
+  min-width: 440px;
+}
+
 .heat-months,
 .heat-cells {
   display: grid;
-  grid-template-columns: repeat(26, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--heat-weeks, 27), minmax(0, 1fr));
   gap: 3px;
+}
+
+.heatmap-layout--4w .heat-months,
+.heatmap-layout--4w .heat-cells {
+  gap: 5px;
+}
+
+.heatmap-layout--13w .heat-months,
+.heatmap-layout--13w .heat-cells {
+  gap: 4px;
 }
 
 .heat-months {
@@ -526,6 +645,18 @@ h2 {
   height: clamp(11px, 1.15vw, 17px);
   border: 1px solid #ffffff0b;
   background: var(--heat-0);
+}
+
+.heatmap-layout--4w .heat-cell {
+  height: 21px;
+}
+
+.heatmap-layout--13w .heat-cell {
+  height: 18px;
+}
+
+.heat-cell--today {
+  border-color: var(--accent);
 }
 
 .heat-cell[disabled] {
@@ -1024,6 +1155,50 @@ dialog textarea {
   color: var(--muted);
 }
 
+.day-activities-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.day-activities-list:empty {
+  display: none;
+}
+
+.day-activity-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.day-activity-item:last-child {
+  border-bottom: 0;
+}
+
+.day-activity-text {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.day-activity-tag {
+  display: block;
+  margin-top: 2px;
+  font: 10.5px var(--mono);
+  color: var(--muted);
+}
+
+#day-add-activity-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ==========================================================================
    Responsive
    ========================================================================== */
@@ -1116,5 +1291,9 @@ dialog textarea {
 
   .panel-header {
     flex-wrap: wrap;
+  }
+
+  .heatmap-layout--daily {
+    grid-template-columns: repeat(7, minmax(68px, 1fr));
   }
 }
