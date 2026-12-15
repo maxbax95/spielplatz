@@ -44,7 +44,7 @@
         <div class="page-header-content">
           <div class="page-header-text">
             <h1>Übersicht</h1>
-            <p>Dein Einsatz, deine aktiven Chancen und dein Fortschritt – ruhig und klar im Blick.</p>
+            <p>Auch der längste Weg beginnt mit einem ersten Schritt.</p>
           </div>
           <div class="page-header-actions">
             <button class="primary-button" id="open-new-application" type="button">
@@ -68,11 +68,15 @@
               <p id="activity-subtitle">Tagesübersicht der letzten 14 Tage</p>
             </div>
             <div class="panel-header-actions">
+              <div class="ranges ranges--compact" id="activity-view-toggle" role="group" aria-label="Darstellung umschalten">
+                <button type="button" data-display="heatmap" aria-pressed="true">Heatmap</button>
+                <button type="button" data-display="curve" aria-pressed="false">Kurve</button>
+              </div>
               <div class="ranges ranges--compact" id="heatmap-ranges" role="group" aria-label="Zeitraum der Aktivitätsansicht">
                 <button type="button" data-span="14d" aria-pressed="true" title="Tagesübersicht (erste 14 Tage)">14T</button>
-                <button type="button" data-span="4w" aria-pressed="false" title="4-Wochen-Heatmap (2–4 Wochen)">4W</button>
-                <button type="button" data-span="13w" aria-pressed="false" title="13-Wochen-Heatmap (1–3 Monate)">13W</button>
-                <button type="button" data-span="27w" aria-pressed="false" title="27-Wochen-Heatmap (ab 3 Monaten)">27W</button>
+                <button type="button" data-span="4w" aria-pressed="false" title="4-Wochen-Ansicht (2–4 Wochen)">4W</button>
+                <button type="button" data-span="13w" aria-pressed="false" title="13-Wochen-Ansicht (1–3 Monate)">13W</button>
+                <button type="button" data-span="27w" aria-pressed="false" title="27-Wochen-Ansicht (ab 3 Monaten)">27W</button>
               </div>
               <button class="subtle-button" id="open-activity-dialog" type="button" title="Tägliche Aktivität ohne Bewerbung festhalten">
                 <svg aria-hidden="true"><use href="#i-plus"/></svg>
@@ -80,12 +84,22 @@
               </button>
             </div>
           </header>
-          <div class="heatmap-scroll">
+          <div class="heatmap-scroll" id="heatmap-view">
             <div class="heatmap-layout" id="heatmap"></div>
+          </div>
+          <div class="equity-wrap" id="equity-view" hidden>
+            <div
+              id="equity-chart"
+              class="equity-chart"
+              tabindex="0"
+              role="group"
+              aria-label="Momentum-Equity-Curve. Mit den Pfeiltasten kannst du einzelne Tage prüfen."
+            ></div>
           </div>
           <footer class="heat-footer">
             <span id="activity-total">0 Aktivitäten erfasst</span>
-            <span class="legend">Weniger <i></i><i></i><i></i><i></i><i></i> Mehr</span>
+            <span class="legend" id="heatmap-legend">Weniger <i></i><i></i><i></i><i></i><i></i> Mehr</span>
+            <span class="curve-legend" id="curve-legend" hidden>Bewerbung +25 · Gespräch +20 · Aktivität +10</span>
           </footer>
         </section>
 
@@ -108,7 +122,7 @@
         <header class="panel-header applications-header">
           <div>
             <h2 id="applications-title">Deine Bewerbungen</h2>
-            <p id="applications-subtitle">Standardmäßig siehst du nur deine aktiven Prozesse.</p>
+            <p id="applications-subtitle">Es braucht am Ende nur eine einzige richtige Tür, die sich öffnet.</p>
           </div>
           <span class="panel-meta" id="applications-count">0 AKTIV</span>
         </header>

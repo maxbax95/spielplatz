@@ -172,6 +172,7 @@
     manualActivities: loadJson(STORAGE_KEYS.activities, []),
     weeklyTarget: loadWeeklyTarget(),
     firstUsedDate: loadFirstUsedDate(),
+    activityDisplay: 'heatmap', // 'heatmap' | 'curve'
     heatmapModeOverride: null, // null = automatisch nach Nutzungsdauer ('14d' | '4w' | '13w' | '27w')
     activeView: 'active', // 'active' | 'interviews' | 'closed' | 'all'
     searchTerm: '',
@@ -390,23 +391,27 @@
     '14d': {
       title: 'Heatmap',
       subtitle: 'Tagesübersicht der letzten 14 Tage',
+      curveSubtitle: 'Kumulierte Momentum-Punkte · Letzte 14 Tage',
       footerPeriod: 'in den letzten 14 Tagen'
     },
     '4w': {
       title: 'Heatmap',
       subtitle: '4-Wochen-Ansicht · Kontinuität im ersten Monat',
+      curveSubtitle: 'Kumulierte Momentum-Punkte · Letzte 4 Wochen',
       weeks: 4,
       footerPeriod: 'in den letzten 4 Wochen'
     },
     '13w': {
       title: 'Heatmap',
       subtitle: '13-Wochen-Ansicht · Dein Quartals-Überblick',
+      curveSubtitle: 'Kumulierte Momentum-Punkte · Letzte 13 Wochen',
       weeks: 13,
       footerPeriod: 'in den letzten 13 Wochen'
     },
     '27w': {
       title: 'Heatmap',
       subtitle: '27-Wochen-Ansicht · Dein Halbjahres-Überblick',
+      curveSubtitle: 'Kumulierte Momentum-Punkte · Letzte 27 Wochen',
       weeks: 27,
       footerPeriod: 'in den letzten 27 Wochen'
     }
@@ -655,24 +660,358 @@
     return total;
   }
 
+  const MOMENTUM_WEIGHTS = {
+    saved: 5,
+    application: 25,
+    interview: 20,
+    offer: 50,
+    activity: 10
+  };
+
+  /**
+   * Berechnet alle positiven Momentum-Ereignisse pro Tag (YYYY-MM-DD).
+   * Absagen ziehen niemals Punkte ab – die Equity-Curve kennt nur Fortschritt.
+   */
+  function buildMomentumEventsByDay() {
+    const map = new Map();
+    const addEvent = (dateKey, points, label) => {
+      if (!dateKey || dateKey > todayKey) return;
+      const list = map.get(dateKey) ?? [];
+      list.push({ points, label });
+      map.set(dateKey, list);
+    };
+
+    const loggedInterviewForApp = new Set();
+    const loggedOfferForApp = new Set();
+
+    for (const act of state.manualActivities) {
+      if (!act.date || act.date > todayKey) continue;
+      if (act.applicationId) {
+        const isOfferUpdate = typeof act.text === 'string' && act.text.endsWith(': Zugesagt');
+        const pts = isOfferUpdate ? MOMENTUM_WEIGHTS.offer : MOMENTUM_WEIGHTS.interview;
+        addEvent(act.date, pts, `${act.text} (+${pts} Pkt.)`);
+        if (isOfferUpdate) {
+          loggedOfferForApp.add(act.applicationId);
+        } else {
+          loggedInterviewForApp.add(act.applicationId);
+        }
+      } else {
+        addEvent(act.date, MOMENTUM_WEIGHTS.activity, `${act.text} (+${MOMENTUM_WEIGHTS.activity} Pkt.)`);
+      }
+    }
+
+    for (const app of state.applications) {
+      if (app.appliedDate && app.appliedDate <= todayKey) {
+        if (app.status === 'Gespeichert') {
+          addEvent(app.appliedDate, MOMENTUM_WEIGHTS.saved, `Stelle gemerkt: ${app.company} (+${MOMENTUM_WEIGHTS.saved} Pkt.)`);
+        } else {
+          addEvent(
+            app.appliedDate,
+            MOMENTUM_WEIGHTS.application,
+            `Beworben bei ${app.company} (+${MOMENTUM_WEIGHTS.application} Pkt.)`
+          );
+        }
+      }
+
+      if (app.interviewDate && app.interviewDate <= todayKey) {
+        addEvent(
+          app.interviewDate,
+          MOMENTUM_WEIGHTS.interview,
+          `Gespräch mit ${app.company} (+${MOMENTUM_WEIGHTS.interview} Pkt.)`
+        );
+        loggedInterviewForApp.add(app.id);
+      }
+
+      if (app.status === 'Zugesagt' && !loggedOfferForApp.has(app.id) && app.appliedDate && app.appliedDate <= todayKey) {
+        addEvent(app.appliedDate, MOMENTUM_WEIGHTS.offer, `Zusage: ${app.company} (+${MOMENTUM_WEIGHTS.offer} Pkt.)`);
+      } else if (
+        INTERVIEW_STATUSES.has(app.status) &&
+        !loggedInterviewForApp.has(app.id) &&
+        app.appliedDate &&
+        app.appliedDate <= todayKey
+      ) {
+        addEvent(
+          app.appliedDate,
+          MOMENTUM_WEIGHTS.interview,
+          `Gespräch erreicht: ${app.company} (+${MOMENTUM_WEIGHTS.interview} Pkt.)`
+        );
+      }
+    }
+
+    return map;
+  }
+
+  function getWindowStartDate(mode) {
+    if (mode === '14d') return addDays(todayDate, -13);
+    const weeks = HEATMAP_STAGES[mode]?.weeks || 27;
+    return addDays(weekStartDate, -(weeks - 1) * 7);
+  }
+
+  function pickNiceStep(rawStep) {
+    const candidates = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+    for (const step of candidates) {
+      if (step >= rawStep) return step;
+    }
+    return Math.ceil(rawStep / 500) * 500;
+  }
+
+  const equityChartEl = byId('equity-chart');
+  let equityChartModel = null;
+  let activeChartIndex = null;
+
+  function renderEquityChart(mode, stageConfig) {
+    const eventMap = buildMomentumEventsByDay();
+    const startDate = getWindowStartDate(mode);
+    const startKey = toDateKey(startDate);
+
+    // Kumulierter Basisstand vor dem gewählten Zeitfenster
+    let baseline = 0;
+    for (const [dateKey, events] of eventMap.entries()) {
+      if (dateKey < startKey) {
+        for (const ev of events) baseline += ev.points;
+      }
+    }
+
+    const points = [];
+    let runningTotal = baseline;
+    let periodGain = 0;
+
+    for (let cursor = startDate; cursor <= todayDate; cursor = addDays(cursor, 1)) {
+      const key = toDateKey(cursor);
+      const events = eventMap.get(key) ?? [];
+      const dayGain = events.reduce((sum, ev) => sum + ev.points, 0);
+      runningTotal += dayGain;
+      periodGain += dayGain;
+      points.push({
+        date: cursor,
+        dateKey: key,
+        total: runningTotal,
+        gain: dayGain,
+        events
+      });
+    }
+
+    const totalScore = points.at(-1)?.total ?? 0;
+    byId('activity-total').textContent = `Gesamt: ${totalScore.toLocaleString('de-DE')} Pkt. (+${periodGain.toLocaleString('de-DE')} Pkt. ${stageConfig.footerPeriod})`;
+
+    const width = equityChartEl.clientWidth || 760;
+    const height = equityChartEl.clientHeight || 176;
+    const left = 42;
+    const right = width - 16;
+    const top = 14;
+    const bottom = height - 24;
+
+    const minTotal = points[0]?.total ?? 0;
+    const maxTotal = Math.max(totalScore, minTotal);
+    const rawSpread = Math.max(25, maxTotal - minTotal);
+    const step = pickNiceStep(rawSpread / 3.2);
+    const yMin = minTotal === 0 || maxTotal <= 120 ? 0 : Math.max(0, Math.floor(minTotal / step) * step);
+    const yMax = Math.max(yMin + step * 2, Math.ceil((maxTotal + step * 0.25) / step) * step);
+
+    const spanCount = Math.max(1, points.length - 1);
+    const xPos = (index) => left + (index / spanCount) * (right - left);
+    const yPos = (value) => bottom - ((value - yMin) / Math.max(1, yMax - yMin)) * (bottom - top);
+
+    // Gitterlinien & Achsen-Beschriftungen
+    const gridMarkup = [];
+    for (let v = yMin; v <= yMax; v += step) {
+      const py = yPos(v).toFixed(1);
+      gridMarkup.push(
+        `<path class="equity-grid" d="M ${left} ${py} H ${right}"/><text x="${left - 8}" y="${(Number(py) + 3.5).toFixed(1)}" text-anchor="end">${v}</text>`
+      );
+    }
+
+    const xTickCount = width < 460 ? 3 : 5;
+    for (let t = 0; t <= xTickCount; t++) {
+      const idx = Math.round((t / xTickCount) * spanCount);
+      const px = xPos(idx).toFixed(1);
+      const anchor = t === 0 ? 'start' : t === xTickCount ? 'end' : 'middle';
+      gridMarkup.push(
+        `<path class="equity-grid" d="M ${px} ${top} V ${bottom}"/><text x="${px}" y="${height - 6}" text-anchor="${anchor}">${fmtShortDate.format(points[idx].date)}</text>`
+      );
+    }
+
+    // Diagonale Aufwärtslinie & Flächenverlauf darunter
+    const linePath = points
+      .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${xPos(idx).toFixed(1)} ${yPos(p.total).toFixed(1)}`)
+      .join(' ');
+    const areaPath = `${linePath} L ${right.toFixed(1)} ${bottom.toFixed(1)} L ${left.toFixed(1)} ${bottom.toFixed(1)} Z`;
+
+    // Dezente Punkte auf Tagen mit Zuwachs (bei 14T & 4W)
+    const activeDots =
+      points.length <= 35
+        ? points
+            .map((p, idx) =>
+              p.gain > 0 && idx < points.length - 1
+                ? `<circle class="equity-dot" cx="${xPos(idx).toFixed(1)}" cy="${yPos(p.total).toFixed(1)}" r="2.8"/>`
+                : ''
+            )
+            .join('')
+        : '';
+
+    const endX = xPos(points.length - 1).toFixed(1);
+    const endY = yPos(totalScore).toFixed(1);
+    const emptyHint =
+      totalScore === 0
+        ? `<text class="equity-empty-hint" x="${((left + right) / 2).toFixed(1)}" y="${((top + bottom) / 2 - 4).toFixed(1)}" text-anchor="middle">Deine Kurve steigt mit jeder Bewerbung &amp; Aktivität</text>`
+        : '';
+
+    equityChartEl.innerHTML = `
+      <svg aria-hidden="true" viewBox="0 0 ${width} ${height}">
+        <defs>
+          <linearGradient id="equityAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#c4f75b" stop-opacity="0.2"/>
+            <stop offset="100%" stop-color="#c4f75b" stop-opacity="0.01"/>
+          </linearGradient>
+        </defs>
+        <g>${gridMarkup.join('')}</g>
+        <path class="equity-area" fill="url(#equityAreaGrad)" d="${areaPath}"/>
+        <path class="equity-line" d="${linePath}"/>
+        ${activeDots}
+        <circle class="equity-endpoint" cx="${endX}" cy="${endY}" r="4"/>
+        ${emptyHint}
+        <g visibility="hidden" data-inspector>
+          <path class="equity-crosshair"/>
+          <circle class="equity-endpoint" r="4.5"/>
+        </g>
+      </svg>
+    `;
+
+    equityChartModel = {
+      points,
+      xPos,
+      yPos,
+      left,
+      right,
+      top,
+      bottom,
+      inspector: equityChartEl.querySelector('[data-inspector]')
+    };
+    activeChartIndex = null;
+    hideTooltip();
+  }
+
+  function inspectEquityPoint(index) {
+    if (!equityChartModel) return;
+    const { points, xPos, yPos, left, right, top, bottom, inspector } = equityChartModel;
+    activeChartIndex = Math.max(0, Math.min(index, points.length - 1));
+    const point = points[activeChartIndex];
+    const px = xPos(activeChartIndex);
+    const py = yPos(point.total);
+
+    inspector.setAttribute('visibility', 'visible');
+    inspector.firstElementChild.setAttribute(
+      'd',
+      `M ${px.toFixed(1)} ${top} V ${bottom} M ${left} ${py.toFixed(1)} H ${right}`
+    );
+    inspector.lastElementChild.setAttribute('cx', px.toFixed(1));
+    inspector.lastElementChild.setAttribute('cy', py.toFixed(1));
+
+    const header = fmtFullDate.format(point.date);
+    const scoreLine =
+      point.gain > 0
+        ? `Stand: ${point.total} Pkt. (+${point.gain} Pkt.)`
+        : `Stand: ${point.total} Pkt. (Ruhetag)`;
+    const lines = [header, scoreLine, ...point.events.map((ev) => `• ${ev.label}`)];
+
+    const bounds = equityChartEl.getBoundingClientRect();
+    showTooltip(lines.join('\n'), bounds.left + px, bounds.top + py);
+  }
+
+  function clearEquityInspection() {
+    equityChartModel?.inspector?.setAttribute('visibility', 'hidden');
+    activeChartIndex = null;
+    hideTooltip();
+  }
+
+  equityChartEl.addEventListener('pointermove', (event) => {
+    if (!equityChartModel) return;
+    const { left, right, points } = equityChartModel;
+    const offset = event.clientX - equityChartEl.getBoundingClientRect().left;
+    const ratio = (offset - left) / Math.max(1, right - left);
+    inspectEquityPoint(Math.round(ratio * (points.length - 1)));
+  });
+
+  equityChartEl.addEventListener('pointerleave', clearEquityInspection);
+
+  equityChartEl.addEventListener('focus', () => {
+    if (equityChartModel) inspectEquityPoint(equityChartModel.points.length - 1);
+  });
+
+  equityChartEl.addEventListener('blur', clearEquityInspection);
+
+  equityChartEl.addEventListener('keydown', (event) => {
+    if (!equityChartModel) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const base = activeChartIndex ?? equityChartModel.points.length - 1;
+      inspectEquityPoint(base + (event.key === 'ArrowLeft' ? -1 : 1));
+    } else if (event.key === 'Escape') {
+      clearEquityInspection();
+    } else if ((event.key === 'Enter' || event.key === ' ') && activeChartIndex !== null) {
+      event.preventDefault();
+      const point = equityChartModel.points[activeChartIndex];
+      clearEquityInspection();
+      openDayActivitiesDialog(point.dateKey);
+    }
+  });
+
+  equityChartEl.addEventListener('click', () => {
+    if (!equityChartModel || activeChartIndex === null) return;
+    const point = equityChartModel.points[activeChartIndex];
+    clearEquityInspection();
+    openDayActivitiesDialog(point.dateKey);
+  });
+
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      if (state.activityDisplay === 'curve') {
+        const mode = getActiveHeatmapMode();
+        renderEquityChart(mode, HEATMAP_STAGES[mode]);
+      }
+    }).observe(equityChartEl);
+  }
+
   function renderHeatmap() {
     const heatmap = byId('heatmap');
+    const heatmapView = byId('heatmap-view');
+    const equityView = byId('equity-view');
+    const heatmapLegend = byId('heatmap-legend');
+    const curveLegend = byId('curve-legend');
+
+    const mode = getActiveHeatmapMode();
+    const stageConfig = HEATMAP_STAGES[mode];
+    const isCurve = state.activityDisplay === 'curve';
+
+    // Umschalter-Zustände synchronisieren
+    for (const btn of byId('activity-view-toggle').querySelectorAll('button[data-display]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.display === state.activityDisplay));
+    }
+    for (const btn of byId('heatmap-ranges').querySelectorAll('button[data-span]')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.span === mode));
+    }
+
+    heatmapView.hidden = isCurve;
+    equityView.hidden = !isCurve;
+    heatmapLegend.hidden = isCurve;
+    curveLegend.hidden = !isCurve;
+
+    if (isCurve) {
+      byId('activity-title').textContent = 'Equity-Curve';
+      byId('activity-subtitle').textContent = stageConfig.curveSubtitle;
+      renderEquityChart(mode, stageConfig);
+      return;
+    }
+
     heatmap.innerHTML = '';
     heatmap.onfocusin = null;
     heatmap.onkeydown = null;
     hideTooltip();
 
-    const mode = getActiveHeatmapMode();
-    const stageConfig = HEATMAP_STAGES[mode];
     const activityMap = buildActivityMap();
 
     byId('activity-title').textContent = stageConfig.title;
     byId('activity-subtitle').textContent = stageConfig.subtitle;
-
-    // Aktiven Zeitraum-Button synchronisieren
-    for (const btn of byId('heatmap-ranges').querySelectorAll('button[data-span]')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.span === mode));
-    }
 
     const total =
       mode === '14d'
@@ -1048,14 +1387,6 @@
     const filtered = getFilteredApplications();
     const activeTotal = state.applications.filter(isActiveOpportunity).length;
 
-    const viewSubtitles = {
-      active: 'Standardmäßig siehst du nur deine aktiven Prozesse – Absagen bleiben ruhig im Hintergrund.',
-      interviews: 'Alle Bewerbungen mit anstehenden Gesprächen oder laufenden Interview-Runden.',
-      closed: 'Abgeschlossene Prozesse (Zusagen, Absagen und zurückgezogene Bewerbungen).',
-      all: 'Alle erfassten Bewerbungen im Überblick.'
-    };
-
-    byId('applications-subtitle').textContent = viewSubtitles[state.activeView] || viewSubtitles.active;
     byId('applications-count').textContent = `${filtered.length} ANGEZEIGT · ${activeTotal} AKTIV`;
 
     listEl.innerHTML = '';
@@ -1511,6 +1842,15 @@
     }
     renderApplications();
   }
+
+  byId('activity-view-toggle').addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-display]');
+    if (!btn) return;
+    const nextDisplay = btn.dataset.display;
+    if (nextDisplay !== 'heatmap' && nextDisplay !== 'curve') return;
+    state.activityDisplay = nextDisplay;
+    renderHeatmap();
+  });
 
   byId('heatmap-ranges').addEventListener('click', (event) => {
     const btn = event.target.closest('button[data-span]');
